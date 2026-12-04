@@ -6,6 +6,7 @@ import { ProfileCard } from "@/components/shell/ProfileCard";
 import { ProfileEditor } from "@/components/shell/ProfileEditor";
 import { ServiceAreaEditor } from "@/components/prestador/ServiceAreaEditor";
 import { ChangePassword } from "@/components/shell/ChangePassword";
+import { DeleteAccount } from "@/components/shell/DeleteAccount";
 import { MinhasAvaliacoes, type AvaliacaoRecebida } from "@/components/prestador/MinhasAvaliacoes";
 
 export const dynamic = "force-dynamic";
@@ -88,6 +89,7 @@ export default async function PerfilPrestador() {
       <MinhasAvaliacoes avaliacoes={avaliacoes} />
 
       <ChangePassword />
+      <DeleteAccount />
     </div>
   );
 }

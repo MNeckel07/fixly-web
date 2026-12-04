@@ -62,15 +62,18 @@ export function CategoryPicker({
           <button
             key={c.id}
             onClick={() => onPick(c)}
-            className="flex items-center gap-3 rounded-xl border border-black/10 bg-white p-4 hover:border-primary hover:bg-primary/5 transition text-left"
+            className="flex items-center gap-2.5 sm:gap-3 rounded-xl border border-black/10 bg-white p-3 sm:p-4 hover:border-primary hover:bg-primary/5 transition text-left"
           >
             <span
-              className="flex h-10 w-10 items-center justify-center rounded-lg shrink-0"
+              className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-lg shrink-0"
               style={{ backgroundColor: `${c.color}1A`, color: c.color }}
             >
               <CategoryIcon slug={c.slug} className="h-5 w-5" />
             </span>
-            <span className="block font-medium text-ink text-sm">{c.name}</span>
+            {/* nome que quebra na sílaba, não no meio da letra (Fixly 14.3) */}
+            <span lang="pt-BR" className="block min-w-0 flex-1 font-medium text-ink text-sm leading-snug hyphens-auto [overflow-wrap:anywhere]">
+              {c.name}
+            </span>
           </button>
         ))}
       </div>

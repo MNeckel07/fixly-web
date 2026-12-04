@@ -3,14 +3,19 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Check, Upload, Trash2, ExternalLink, ImagePlus, User, Wallet, AlertCircle, IdCard } from "lucide-react";
+import { Check, Upload, Trash2, ExternalLink, ImagePlus, User, Wallet, AlertCircle, IdCard, Star, Play } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Textarea } from "@/components/ui/Field";
 import { CategoryIcon } from "@/components/ui/icons";
 import { QrCard } from "@/components/profiler/QrCard";
 
-type Item = { id: string; image_path: string; caption: string | null };
+type Item = { id: string; image_path: string; caption: string | null; media_type?: string | null; featured?: boolean | null };
+
+/** Destaques do perfil (Fixly 14): 8 na grade + o "+" para o resto. Conferido também no banco (0042). */
+const MAX_DESTAQUES = 8;
+/** Vídeo no portfólio (Fixly 14.3). 50 MB é o teto por arquivo do plano grátis do Supabase. */
+const MAX_VIDEO_MB = 50;
 type Cat = { id: string; name: string; slug: string };
 
 /** Limite do texto do cartão — a frase longa estourava o layout impresso. */
@@ -131,13 +136,34 @@ export function ProfilerEditor({
     setUploading(true);
     setError("");
     for (const file of Array.from(files)) {
-      const ext = file.name.split(".").pop() ?? "jpg";
+      const video = file.type.startsWith("video/");
+      if (!video && !file.type.startsWith("image/")) { setError("Envie fotos ou vídeos."); continue; }
+      if (video && file.size > MAX_VIDEO_MB * 1024 * 1024) {
+        setError(`O vídeo "${file.name}" passa de ${MAX_VIDEO_MB} MB. Encurte ou reduza a qualidade antes de enviar.`);
+        continue;
+      }
+      const ext = file.name.split(".").pop() ?? (video ? "mp4" : "jpg");
       const path = `${providerId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
-      const { error: upErr } = await supabase.storage.from("portfolio").upload(path, file);
+      const { error: upErr } = await supabase.storage.from("portfolio").upload(path, file, { contentType: file.type });
       if (upErr) { setError("Erro ao enviar: " + upErr.message); continue; }
-      await supabase.from("portfolio_items").insert({ provider_id: providerId, image_path: path });
+      await supabase.from("portfolio_items").insert({ provider_id: providerId, image_path: path, media_type: video ? "video" : "image" });
     }
     setUploading(false);
+    router.refresh();
+  }
+
+  /**
+   * Escolher as 8 do perfil (Fixly 14, pág. 4). O banco recusa a 9ª
+   * (`trg_limite_destaques`); a conta aqui é só para a mensagem sair antes.
+   */
+  async function toggleDestaque(item: Item) {
+    setError("");
+    const destaques = items.filter((i) => i.featured).length;
+    if (!item.featured && destaques >= MAX_DESTAQUES) {
+      return setError(`Você já escolheu ${MAX_DESTAQUES} destaques. Tire a estrela de um para escolher outro.`);
+    }
+    const { error: e } = await supabase.from("portfolio_items").update({ featured: !item.featured }).eq("id", item.id);
+    if (e) return setError(e.message);
     router.refresh();
   }
 
@@ -311,12 +337,18 @@ export function ProfilerEditor({
 
       <div className="bg-white rounded-2xl border border-black/5 p-6">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="font-semibold text-ink">Portfólio de fotos</h2>
+          <h2 className="font-semibold text-ink">Portfólio</h2>
           <label className="inline-flex items-center gap-2 rounded-lg border border-black/10 px-3 py-2 text-sm cursor-pointer hover:bg-black/[0.03]">
-            <Upload className="h-4 w-4" /> {uploading ? "Enviando..." : "Adicionar fotos"}
-            <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => e.target.files && upload(e.target.files)} />
+            <Upload className="h-4 w-4" /> {uploading ? "Enviando..." : "Fotos ou vídeos"}
+            <input type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => e.target.files && upload(e.target.files)} />
           </label>
         </div>
+        {items.length > 0 && (
+          <p className="text-xs text-gray-light -mt-2 mb-3">
+            <Star className="inline h-3.5 w-3.5 -mt-0.5 fill-primary text-primary" /> marca as que aparecem primeiro no seu perfil
+            ({items.filter((i) => i.featured).length}/{MAX_DESTAQUES}).
+          </p>
+        )}
         {items.length === 0 ? (
           <div className="text-center py-8 text-gray-light">
             <ImagePlus className="h-9 w-9 mx-auto mb-2" strokeWidth={1.5} />
@@ -325,12 +357,30 @@ export function ProfilerEditor({
         ) : (
           <div className="grid grid-cols-3 gap-2">
             {items.map((it) => (
-              <div key={it.id} className="relative group aspect-square rounded-xl overflow-hidden bg-canvas">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={publicUrlBase + it.image_path} alt="" className="h-full w-full object-cover" />
+              <div key={it.id} className={`relative group aspect-square rounded-xl overflow-hidden bg-canvas ${it.featured ? "ring-2 ring-primary" : ""}`}>
+                {it.media_type === "video" ? (
+                  <>
+                    <video src={`${publicUrlBase + it.image_path}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                    <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <Play className="h-6 w-6 fill-white text-white drop-shadow" />
+                    </span>
+                  </>
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={publicUrlBase + it.image_path} alt="" className="h-full w-full object-cover" />
+                )}
+                <button
+                  onClick={() => toggleDestaque(it)}
+                  aria-label={it.featured ? "Tirar dos destaques" : "Destacar no perfil"}
+                  className="absolute top-1.5 left-1.5 h-7 w-7 rounded-lg bg-white/90 flex items-center justify-center"
+                >
+                  <Star className={`h-4 w-4 ${it.featured ? "fill-primary text-primary" : "text-gray"}`} />
+                </button>
+                {/* no celular não existe hover: a lixeira fica sempre à vista */}
                 <button
                   onClick={() => remove(it)}
-                  className="absolute top-1.5 right-1.5 h-7 w-7 rounded-lg bg-white/90 text-danger flex items-center justify-center opacity-0 group-hover:opacity-100 transition"
+                  aria-label="Apagar"
+                  className="absolute top-1.5 right-1.5 h-7 w-7 rounded-lg bg-white/90 text-danger flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 transition"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
 import { signRequestPhotos } from "@/lib/uploads";
-import { walletPaymentsEnabled } from "@/lib/gateway";
+import { walletPaymentsEnabled, isGatewaySandbox } from "@/lib/gateway";
 import { ServiceDetail } from "@/components/contratante/ServiceDetail";
 import { AutoRefresh } from "@/components/ui/AutoRefresh";
 import { checkPaymentStatus } from "@/app/(app)/app/contratante/pay.actions";
@@ -50,8 +50,27 @@ export default async function ServicoPage({
     .eq("id", id)
     .eq("client_id", userId)
     .maybeSingle();
+
+  /**
+   * O PIX PENDENTE VOLTA COM A TELA (relato do dono, 25/09/2026).
+   *
+   * O copia-e-cola e o QR chegavam uma vez só, no retorno de `processPayment`,
+   * e viviam no `useState` da aba: sair da tela apagava o código de uma
+   * cobrança que continuava pagável no Mercado Pago. O cliente voltava e não
+   * tinha o que pagar — nem podia gerar outro, porque a trava de cobrança
+   * dupla o barrava.
+   *
+   * A mesma consulta que reconcilia o pagamento já traz o BR Code de volta,
+   * então isto não custa uma chamada a mais ao gateway.
+   */
+  let pendingPix: { code: string; base64?: string; expiresAt?: string } | null = null;
   if (travado?.status === "aceito") {
-    try { await checkPaymentStatus(id); } catch { /* gateway fora do ar não pode derrubar a tela */ }
+    try {
+      const r = await checkPaymentStatus(id);
+      if (r.status === "pendente" && r.pixQrCode) {
+        pendingPix = { code: r.pixQrCode, base64: r.pixQrCodeBase64, expiresAt: r.pixExpiresAt };
+      }
+    } catch { /* gateway fora do ar não pode derrubar a tela */ }
   }
 
   const { data: svc } = await supabase
@@ -110,14 +129,34 @@ export default async function ServicoPage({
     photos: photoUrls,
     category: Array.isArray(svc.category) ? svc.category[0] : svc.category,
     provider: Array.isArray(svc.provider) ? svc.provider[0] : svc.provider,
-    payment: Array.isArray(svc.payment) ? svc.payment[0] : svc.payment,
+    /**
+     * `[0]` escolhia uma linha qualquer. Desde que o cliente pode trocar de
+     * meio de pagamento (0041), o pedido carrega tentativas abandonadas — e o
+     * extrato da tela podia acabar mostrando a cobrança que foi cancelada.
+     * Vale a que ainda está de pé.
+     */
+    payment: (() => {
+      const linhas = Array.isArray(svc.payment) ? svc.payment : svc.payment ? [svc.payment] : [];
+      const morta = (s?: string) => s === "cancelado" || s === "reembolsado";
+      return linhas.find((p: { status?: string }) => !morta(p?.status)) ?? linhas[0] ?? null;
+    })(),
   };
 
   return (
     <>
       {/* propostas, contra-propostas e confirmação de pagamento chegam sozinhas */}
       <AutoRefresh seconds={12} />
-      <ServiceDetail carteirasAtivas={walletPaymentsEnabled()} semAlcance={alcance === "0"} service={norm as any} currentUserId={userId} conversationId={conversationId} proposals={proposals} canSkipPayment={canSkipPayment} />
+      <ServiceDetail
+        carteirasAtivas={walletPaymentsEnabled()}
+        semAlcance={alcance === "0"}
+        service={norm as any}
+        currentUserId={userId}
+        conversationId={conversationId}
+        proposals={proposals}
+        canSkipPayment={canSkipPayment}
+        pixPendente={pendingPix}
+        gatewayDeTeste={isGatewaySandbox()}
+      />
     </>
   );
 }

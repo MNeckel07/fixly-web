@@ -9,9 +9,18 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { CategoryIcon } from "@/components/ui/icons";
 import { RouteMap } from "@/components/map/RouteMap";
+import { usePosicaoAoVivo } from "@/components/map/usePosicaoAoVivo";
 import { ConversationThread } from "@/components/chat/ConversationThread";
 import { UnreadBadge } from "@/components/chat/UnreadBadge";
-import { approveService, approveAdvance, processPayment, skipPayment, type CardPayload } from "@/app/(app)/app/contratante/pay.actions";
+import {
+  approveService,
+  approveAdvance,
+  processPayment,
+  skipPayment,
+  cancelPendingPayment,
+  simulateSandboxPayment,
+  type CardPayload,
+} from "@/app/(app)/app/contratante/pay.actions";
 import { notifyCounter } from "@/app/(app)/app/notify.actions";
 import { ServiceChatBox } from "@/components/chat/ServiceChatBox";
 import { ReportButton } from "@/components/ui/ReportButton";
@@ -141,6 +150,8 @@ export function ServiceDetail({
   canSkipPayment = false,
   semAlcance = false,
   carteirasAtivas = false,
+  pixPendente = null,
+  gatewayDeTeste = false,
 }: {
   service: Service;
   currentUserId: string;
@@ -152,8 +163,17 @@ export function ServiceDetail({
   semAlcance?: boolean;
   /** Stripe configurado no servidor — libera Apple Pay / Google Pay. */
   carteirasAtivas?: boolean;
+  /**
+   * Cobrança Pix que já existe e ainda não foi paga, recuperada do gateway
+   * pela página. É o que faz o QR sobreviver a sair e voltar para a tela.
+   */
+  pixPendente?: { code: string; base64?: string; expiresAt?: string } | null;
+  /** Gateway em sandbox (`TEST-`): o QR não é pago por app de banco. */
+  gatewayDeTeste?: boolean;
 }) {
   const router = useRouter();
+  // Express a caminho: posição real do profissional (0044), no lugar da animação
+  const aoVivo = usePosicaoAoVivo(service.id, !!service.urgent && service.status === "a_caminho");
   const [busy, setBusy] = useState(false);
   const [rating, setRating] = useState(service.rating ?? 0);
   const [comment, setComment] = useState(service.review ?? "");
@@ -162,7 +182,16 @@ export function ServiceDetail({
   const [showChat, setShowChat] = useState(false);
   const [method, setMethod] = useState<PayMethod>("pix");
   const [payErr, setPayErr] = useState("");
-  const [pix, setPix] = useState<{ code: string; base64?: string; expiresAt?: string } | null>(null);
+  /**
+   * O Pix da tela tem duas origens: a cobrança que acabou de ser criada
+   * (`pixLocal`) e a que já existia e veio do gateway com a página
+   * (`pixPendente`). `trocandoMetodo` some com as duas no instante em que o
+   * cliente pede outra forma de pagamento — sem esperar o `router.refresh()`,
+   * senão o QR velho fica piscando na tela depois de cancelado.
+   */
+  const [pixLocal, setPixLocal] = useState<{ code: string; base64?: string; expiresAt?: string } | null>(null);
+  const [trocandoMetodo, setTrocandoMetodo] = useState(false);
+  const pix = trocandoMetodo ? null : (pixLocal ?? pixPendente);
   const [showCancel, setShowCancel] = useState(false);
   const [counterFor, setCounterFor] = useState<string | null>(null);
   const [counterValue, setCounterValue] = useState("");
@@ -286,12 +315,52 @@ export function ServiceDetail({
       if (!res.ok) return setPayErr([res.error, res.detail].filter(Boolean).join(" — ") || "Falha no pagamento.");
       // PIX volta pendente com QR: mostra o QR e espera a confirmação
       if (res.status === "pendente" && res.pixQrCode) {
-        setPix({ code: res.pixQrCode, base64: res.pixQrCodeBase64, expiresAt: res.pixExpiresAt });
+        setPixLocal({ code: res.pixQrCode, base64: res.pixQrCodeBase64, expiresAt: res.pixExpiresAt });
+        setTrocandoMetodo(false);
         return;
       }
       router.refresh();
     } catch (e: any) {
       setPayErr(e?.message ?? "Não conseguimos falar com o meio de pagamento. Tente de novo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /**
+   * Cliente desistiu do Pix e quer pagar de outro jeito.
+   *
+   * Encerra a cobrança pendente (aqui e no gateway) e devolve a escolha de
+   * meio de pagamento. Sem este caminho, quem gerou um Pix ficava preso nele:
+   * a trava de cobrança dupla recusava cartão, e o QR nem sempre estava à mão.
+   */
+  async function trocarMetodo() {
+    setBusy(true);
+    setPayErr("");
+    try {
+      const res = await cancelPendingPayment(service.id);
+      // pagou enquanto isso: não há o que trocar, a tela só precisa atualizar
+      if (res.paid) return router.refresh();
+      if (!res.ok) return setPayErr(res.error ?? "Não foi possível encerrar a cobrança.");
+      setPixLocal(null);
+      setTrocandoMetodo(true);
+      router.refresh();
+    } catch (e: any) {
+      setPayErr(e?.message ?? "Não foi possível encerrar a cobrança.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** 🧪 Só com gateway de teste e conta de teste — o servidor reconfere os dois. */
+  async function simularPagamento() {
+    setBusy(true);
+    setPayErr("");
+    try {
+      const res = await simulateSandboxPayment(service.id);
+      if (!res.ok) return setPayErr(res.error ?? "Não foi possível simular o pagamento.");
+      setPixLocal(null);
+      router.refresh();
     } finally {
       setBusy(false);
     }
@@ -694,6 +763,11 @@ export function ServiceDetail({
           qrCode={pix.code}
           qrCodeBase64={pix.base64}
           expiresAt={pix.expiresAt}
+          sandbox={gatewayDeTeste}
+          busy={busy}
+          erro={payErr}
+          onTrocarMetodo={trocarMetodo}
+          onSimular={gatewayDeTeste ? simularPagamento : undefined}
         />
       )}
 
@@ -814,7 +888,25 @@ export function ServiceDetail({
         combinou de ir hoje. Rastreio existe para quem contratou "agora".
       */}
       {express && inProgress && service.status !== "aceito" && (
-        <RouteMap target={dest} targetKind="home" origin={origin} moverKind="wrench" requestGps showRoute={!!origin} height={260} />
+        <div>
+          <RouteMap
+            target={dest}
+            targetKind="home"
+            origin={origin}
+            mover={aoVivo}
+            moverKind="wrench"
+            requestGps
+            showRoute={!!(aoVivo ?? origin)}
+            height={260}
+          />
+          {service.status === "a_caminho" && (
+            <p className="text-xs text-gray-light mt-1.5">
+              {aoVivo
+                ? `Posição do profissional ao vivo · atualizada às ${new Date(aoVivo.atualizadoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
+                : "A posição ao vivo aparece quando o profissional estiver com o app aberto a caminho."}
+            </p>
+          )}
+        </div>
       )}
 
       {/* Chat do serviço */}
@@ -826,7 +918,12 @@ export function ServiceDetail({
           </Button>
           {showChat && (
             <div className="mt-3">
-              <ConversationThread conversationId={conversationId} currentUserId={currentUserId} height={380} />
+              <ConversationThread
+                conversationId={conversationId}
+                currentUserId={currentUserId}
+                height={380}
+                agenda={{ requestId: service.id, souPrestador: false }}
+              />
             </div>
           )}
         </div>
@@ -864,7 +961,19 @@ export function ServiceDetail({
           </p>
         </div>
       )}
-      {canApprove && (
+      {/*
+        APROVAR SÓ DEPOIS DO "SERVIÇO CONCLUÍDO" (Fixly 14, pág. 7).
+        Antes o botão aparecia durante todo o andamento — dava para liberar o
+        dinheiro com o profissional ainda a caminho, sem ele ter dito que
+        acabou. Agora a ordem é a do mundo real: ele termina, você confere.
+        O servidor (`approveService`) confere a mesma coisa.
+      */}
+      {canApprove && !service.provider_done_at && (
+        <p className="text-sm text-gray bg-canvas rounded-xl px-4 py-3">
+          Quando o profissional marcar o serviço como concluído, você confere e aprova aqui.
+        </p>
+      )}
+      {canApprove && service.provider_done_at && (
         <>
           {approveErr && <p className="text-sm text-danger">{approveErr}</p>}
           <Button fullWidth size="lg" loading={busy} onClick={approve}>
@@ -962,7 +1071,7 @@ export function ServiceDetail({
             novo. Ele recebe o pedido direto, com valor e prazo à parte deste.
           </p>
           <Link
-            href={`/app/contratante/solicitar?prestador=${service.provider_id}&modo=express`}
+            href={`/app/contratante/solicitar?prestador=${service.provider_id}&modo=orcamento`}
             className="inline-flex items-center gap-1.5 mt-3 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-ink hover:brightness-95 transition"
           >
             <Plus className="h-4 w-4" /> Pedir outro serviço

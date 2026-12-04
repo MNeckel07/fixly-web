@@ -165,13 +165,19 @@ export function CategoryBrowser({ categories }: { categories: ServiceCategory[] 
           <Link
             key={c.id}
             href={`/app/contratante/solicitar?cat=${c.slug}`}
-            className="flex items-center gap-3 rounded-2xl border border-black/5 bg-white p-4 text-left hover:shadow-[0_8px_28px_-12px_rgba(31,35,41,0.25)] hover:-translate-y-0.5 transition-all"
+            className="flex items-center gap-2.5 sm:gap-3 rounded-2xl border border-black/5 bg-white p-3 sm:p-4 text-left hover:shadow-[0_8px_28px_-12px_rgba(31,35,41,0.25)] hover:-translate-y-0.5 transition-all"
           >
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${c.color}1A`, color: c.color }}>
+            <div className="flex h-9 w-9 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${c.color}1A`, color: c.color }}>
               <CategoryIcon slug={c.slug} className="h-5 w-5" />
             </div>
-            <span className="min-w-0">
-              <span className="block text-sm font-medium text-ink">{c.name}</span>
+            {/*
+              NOME QUEBRANDO NO CELULAR (Fixly 14.3): a 390 px o card tem ~75 px
+              para o texto e "Desentupimento" saía cortado ou partido em
+              qualquer letra. min-w-0 deixa o texto encolher; a hifenização em
+              pt-BR quebra na sílaba, e overflow-wrap só entra se nem assim couber.
+            */}
+            <span className="min-w-0 flex-1" lang="pt-BR">
+              <span className="block text-sm font-medium text-ink leading-snug hyphens-auto [overflow-wrap:anywhere]">{c.name}</span>
               <span className="block text-xs text-gray-light">Solicitar serviço</span>
             </span>
           </Link>
@@ -180,9 +186,9 @@ export function CategoryBrowser({ categories }: { categories: ServiceCategory[] 
         {!showAll && categories.length > INITIAL && (
           <button
             onClick={() => setShowAll(true)}
-            className="flex items-center gap-3 rounded-2xl border border-dashed border-black/15 bg-canvas p-4 text-left hover:border-primary hover:bg-primary/5 transition"
+            className="flex items-center gap-2.5 sm:gap-3 rounded-2xl border border-dashed border-black/15 bg-canvas p-3 sm:p-4 text-left hover:border-primary hover:bg-primary/5 transition"
           >
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-ink">
+            <div className="flex h-9 w-9 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl bg-white text-ink">
               <Plus className="h-5 w-5" strokeWidth={1.75} />
             </div>
             <span className="min-w-0">

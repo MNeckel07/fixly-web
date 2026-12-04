@@ -9,8 +9,13 @@ type Point = { lat: number; lng: number };
 interface Props {
   target: Point; // localização do outro usuário (fixa)
   targetKind?: "home" | "wrench";
-  origin?: Point | null; // ponto de partida do trajeto (ex.: onde o prestador começou)
-  progress?: number; // 0..1 — posição do marcador móvel ao longo de origin→target
+  origin?: Point | null; // ponto de partida do trajeto (ex.: base do prestador)
+  /**
+   * Posição REAL de quem está a caminho (0044). Era `progress`, uma animação
+   * de 0 a 1 que "chegava" sozinha em 8 s — o cliente via alguém chegando
+   * que nem tinha saído. Sem posição, o marcador fica na origem.
+   */
+  mover?: Point | null;
   moverKind?: "home" | "wrench";
   requestGps?: boolean; // pede permissão e mostra o ponto GPS real do usuário
   showRoute?: boolean;
@@ -35,7 +40,7 @@ export function RouteMap({
   target,
   targetKind = "home",
   origin,
-  progress = 0,
+  mover = null,
   moverKind = "wrench",
   requestGps = false,
   showRoute = true,
@@ -116,12 +121,13 @@ export function RouteMap({
     }
   }, [self]);
 
-  // rota + marcador móvel (simulação de aproximação)
+  // rota + marcador de quem está a caminho (posição real quando houver)
+  const enquadrado = useRef(false);
   useEffect(() => {
     const L = LRef.current;
     const map = mapRef.current;
     if (!L || !map) return;
-    const from = origin ?? self;
+    const from = mover ?? origin ?? self;
     if (!showRoute || !from) return;
 
     const latlngs = [
@@ -138,19 +144,20 @@ export function RouteMap({
         lineCap: "round",
       }).addTo(map);
 
-    const cur = {
-      lat: from.lat + (target.lat - from.lat) * progress,
-      lng: from.lng + (target.lng - from.lng) * progress,
-    };
+    const cur = from;
     if (moverRef.current) moverRef.current.setLatLng([cur.lat, cur.lng]);
     else
       moverRef.current = L.marker([cur.lat, cur.lng], {
         icon: L.divIcon({ html: pinSvg(moverKind, "#FFC107"), className: "", iconSize: [32, 32] }),
       }).addTo(map);
 
-    const pts = latlngs.concat(self ? [[self.lat, self.lng]] : []);
-    map.fitBounds(L.latLngBounds(pts).pad(0.3));
-  }, [origin, self, progress, showRoute, target, moverKind]);
+    // enquadra uma vez: reenquadrar a cada posição tirava o zoom de quem mexeu no mapa
+    if (!enquadrado.current) {
+      const pts = latlngs.concat(self ? [[self.lat, self.lng]] : []);
+      map.fitBounds(L.latLngBounds(pts).pad(0.3));
+      enquadrado.current = true;
+    }
+  }, [origin, self, mover, showRoute, target, moverKind]);
 
   return (
     <div className="relative">

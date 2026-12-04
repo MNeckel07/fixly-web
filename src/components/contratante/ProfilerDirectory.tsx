@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Search, Star, BadgeCheck, ShieldCheck } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Search, Star, BadgeCheck, ShieldCheck, MapPin, LocateFixed, Play } from "lucide-react";
 import { CategoryIcon } from "@/components/ui/icons";
 import { FollowButton } from "@/components/profiler/FollowButton";
 import { providerReputation } from "@/lib/reputation";
@@ -18,7 +19,11 @@ type Provider = {
   avatar_path: string | null;
   seal_active?: boolean | null;
   category: { name: string; slug: string } | null;
+  distanciaKm?: number | null;
 };
+
+export type Miniatura = { path: string; video: boolean };
+export type FiltroAtual = { tipo: "todos" } | { tipo: "cidade"; cidade: string } | { tipo: "perto" };
 
 const avatarBase = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/`;
 
@@ -29,14 +34,22 @@ export function ProfilerDirectory({
   showRequestButton = true,
   miniaturas = {},
   portfolioBase = "",
+  cidades = [],
+  filtro = { tipo: "todos" },
+  localCadastro = null,
 }: {
   providers: Provider[];
   currentUserId?: string | null;
   followingIds?: string[];
   showRequestButton?: boolean;
-  /** id do profissional -> até 4 caminhos de foto do portfólio (Fixly 13.2). */
-  miniaturas?: Record<string, string[]>;
+  /** id do profissional -> até 4 itens do portfólio (destaques primeiro). */
+  miniaturas?: Record<string, Miniatura[]>;
   portfolioBase?: string;
+  /** cidades com profissional, para o filtro (Fixly 14, pág. 4) */
+  cidades?: string[];
+  filtro?: FiltroAtual;
+  /** ponto do cadastro de quem está logado — "perto de mim" sem pedir GPS */
+  localCadastro?: { lat: number; lng: number } | null;
 }) {
   const followingSet = new Set(followingIds);
   const [q, setQ] = useState("");
@@ -52,6 +65,8 @@ export function ProfilerDirectory({
 
   return (
     <div>
+      <FiltroRegiao cidades={cidades} filtro={filtro} localCadastro={localCadastro} />
+
       <div className="relative mb-5">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-light" />
         <input
@@ -63,14 +78,16 @@ export function ProfilerDirectory({
       </div>
 
       {list.length === 0 ? (
-        <p className="text-center text-gray py-10">Nenhum profissional encontrado.</p>
+        <p className="text-center text-gray py-10">
+          {filtro.tipo === "perto"
+            ? "Nenhum profissional atende o seu endereço ainda. Veja todos ou escolha uma cidade."
+            : "Nenhum profissional encontrado."}
+        </p>
       ) : (
         <div className="space-y-3">
           {list.map((p) => {
             // `seal_active` MANDA quando vem do banco: é ele que carrega a
-            // revogação feita pela equipe. Sem ele, a lista continuava dando o
-            // selo pela conta automática e discordava do perfil do mesmo
-            // profissional, que já lia a coluna.
+            // revogação feita pela equipe.
             const rep = providerReputation(p.rating, p.jobs_done, p.seal_active);
             const elite = rep.elite;
             const fotos = (miniaturas[p.id] ?? []).slice(0, 4);
@@ -94,7 +111,11 @@ export function ProfilerDirectory({
                         </span>
                       )}
                     </div>
-                    <p className="text-sm text-gray-light">{p.category?.name ?? "Profissional"}{p.city ? ` · ${p.city}` : ""}</p>
+                    <p className="text-sm text-gray-light">
+                      {p.category?.name ?? "Profissional"}
+                      {p.city ? ` · ${p.city}` : ""}
+                      {p.distanciaKm != null ? ` · a ${p.distanciaKm} km` : ""}
+                    </p>
                     {p.bio && <p className="text-sm text-gray mt-1 line-clamp-2">{p.bio}</p>}
                     <div className="flex items-center gap-3 mt-2 text-xs text-gray">
                       <span className="inline-flex items-center gap-1">
@@ -106,37 +127,44 @@ export function ProfilerDirectory({
                     </div>
                   </div>
                 </div>
-                {/*
-                  MINIATURAS DO TRABALHO (Fixly 13.2) — *"vamos deixar uma
-                  miniatura com umas 3 fotos ou 4 embaixo deles"*.
-
-                  Elas são LINKS para o perfil, não para o arquivo da imagem:
-                  quem clica numa foto do portfólio quer ver o profissional,
-                  não o JPEG solto. Era, aliás, o segundo lado da queixa do
-                  13.2 — a foto abria uma guia com a URL do Supabase e não
-                  havia como voltar.
-                */}
+                {/* Miniaturas são LINKS para o perfil, não para o arquivo (Fixly 13.2) */}
                 {fotos.length > 0 && p.handle && (
                   <Link href={`/p/${p.handle}`} className="mt-3 grid grid-cols-4 gap-1.5 group">
-                    {fotos.map((path) => (
-                      <span key={path} className="aspect-square overflow-hidden rounded-lg bg-canvas border border-black/5">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={portfolioBase + path}
-                          alt=""
-                          loading="lazy"
-                          className="h-full w-full object-cover transition group-hover:brightness-95"
-                        />
+                    {fotos.map((f) => (
+                      <span key={f.path} className="relative aspect-square overflow-hidden rounded-lg bg-canvas border border-black/5">
+                        {f.video ? (
+                          <>
+                            <video src={`${portfolioBase + f.path}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                            <span className="absolute inset-0 flex items-center justify-center bg-black/20">
+                              <Play className="h-5 w-5 fill-white text-white" />
+                            </span>
+                          </>
+                        ) : (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={portfolioBase + f.path}
+                            alt=""
+                            loading="lazy"
+                            className="h-full w-full object-cover transition group-hover:brightness-95"
+                          />
+                        )}
                       </span>
                     ))}
                   </Link>
                 )}
 
+                {/*
+                  BOTÕES NO CELULAR (Fixly 14.3, item 3): "quando seguimos a
+                  pessoa, o Ver portfólio fica errado". Eram três botões numa
+                  linha só; "Seguindo" é mais largo que "Seguir" e, a 390 px,
+                  esmagava o "Ver portfólio" em duas linhas. No celular o
+                  seguir fica só com o ícone (o texto volta a partir do `sm`).
+                */}
                 <div className="mt-3 flex gap-2 items-stretch">
                   {p.handle && (
                     <Link
                       href={`/p/${p.handle}`}
-                      className="flex-1 inline-flex items-center justify-center h-10 rounded-xl border border-black/10 text-ink font-semibold text-sm hover:bg-black/[0.03] transition"
+                      className="flex-1 min-w-0 inline-flex items-center justify-center h-10 px-2 rounded-xl border border-black/10 text-ink font-semibold text-sm whitespace-nowrap hover:bg-black/[0.03] transition"
                     >
                       Ver portfólio
                     </Link>
@@ -145,13 +173,13 @@ export function ProfilerDirectory({
                     // `prestador=` direciona o pedido a ELE (combina a visita no chat)
                     <Link
                       href={`/app/contratante/solicitar?modo=orcamento&prestador=${p.id}${p.category?.slug ? `&cat=${p.category.slug}` : ""}`}
-                      className="flex-1 inline-flex items-center justify-center h-10 rounded-xl bg-primary text-ink font-semibold text-sm hover:bg-primary-dark transition"
+                      className="flex-1 min-w-0 inline-flex items-center justify-center h-10 px-2 rounded-xl bg-primary text-ink font-semibold text-sm whitespace-nowrap hover:bg-primary-dark transition"
                     >
                       Solicitar
                     </Link>
                   )}
-                  <span className="[&>*]:!h-10">
-                    <FollowButton providerId={p.id} currentUserId={currentUserId} initialFollowing={followingSet.has(p.id)} />
+                  <span className="shrink-0 [&>*]:!h-10">
+                    <FollowButton providerId={p.id} currentUserId={currentUserId} initialFollowing={followingSet.has(p.id)} compact />
                   </span>
                 </div>
               </div>
@@ -159,6 +187,92 @@ export function ProfilerDirectory({
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * "Todos · Perto de mim · [cidade]" — o filtro vive na URL (`?perto=` /
+ * `?cidade=`), para a página poder ser compartilhada já filtrada e para a
+ * conta de distância acontecer no servidor.
+ */
+function FiltroRegiao({
+  cidades,
+  filtro,
+  localCadastro,
+}: {
+  cidades: string[];
+  filtro: FiltroAtual;
+  localCadastro: { lat: number; lng: number } | null;
+}) {
+  const router = useRouter();
+  const path = usePathname();
+  const [buscando, setBuscando] = useState(false);
+  const [aviso, setAviso] = useState("");
+
+  function ir(qs: string) {
+    setAviso("");
+    router.push(qs ? `${path}?${qs}` : path);
+  }
+
+  function pertoDeMim() {
+    const usarCadastro = () => {
+      if (localCadastro) {
+        ir(`perto=${localCadastro.lat.toFixed(3)},${localCadastro.lng.toFixed(3)}`);
+      } else {
+        setAviso("Não conseguimos sua localização. Escolha a cidade.");
+      }
+    };
+    if (!("geolocation" in navigator)) return usarCadastro();
+    setBuscando(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setBuscando(false);
+        // 3 casas ≈ 100 m: basta para a conta e não grava o ponto exato na URL
+        ir(`perto=${pos.coords.latitude.toFixed(3)},${pos.coords.longitude.toFixed(3)}`);
+      },
+      () => {
+        setBuscando(false);
+        usarCadastro();
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
+    );
+  }
+
+  const chip = (ativo: boolean) =>
+    `inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-sm font-medium border transition whitespace-nowrap ${
+      ativo ? "border-ink bg-ink text-white" : "border-black/10 bg-white text-ink hover:bg-black/[0.03]"
+    }`;
+
+  return (
+    <div className="mb-4">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+        <button type="button" onClick={() => ir("")} className={chip(filtro.tipo === "todos")}>
+          Todos
+        </button>
+        <button type="button" onClick={pertoDeMim} className={chip(filtro.tipo === "perto")} disabled={buscando}>
+          <LocateFixed className="h-4 w-4" /> {buscando ? "Localizando..." : "Perto de mim"}
+        </button>
+        {cidades.length > 0 && (
+          <label className={`${chip(filtro.tipo === "cidade")} relative pr-2`}>
+            <MapPin className="h-4 w-4" />
+            <select
+              value={filtro.tipo === "cidade" ? filtro.cidade : ""}
+              onChange={(e) => ir(e.target.value ? `cidade=${encodeURIComponent(e.target.value)}` : "")}
+              className="bg-transparent outline-none cursor-pointer appearance-none pr-1"
+              aria-label="Filtrar por cidade"
+            >
+              <option value="">Cidade</option>
+              {cidades.map((c) => (
+                <option key={c} value={c} className="text-ink">
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {aviso && <p className="text-xs text-danger mt-1.5">{aviso}</p>}
     </div>
   );
 }

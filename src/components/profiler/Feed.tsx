@@ -6,6 +6,7 @@ import { UsersRound } from "lucide-react";
 type Post = {
   id: string;
   image_path: string;
+  media_type?: string | null;
   caption: string | null;
   created_at: string;
   provider: { full_name: string; handle: string | null } | null;
@@ -32,8 +33,12 @@ export function Feed({ posts, publicUrlBase }: { posts: Post[]; publicUrlBase: s
             </Link>
             <span className="text-xs text-gray-light">{new Date(post.created_at).toLocaleDateString("pt-BR")}</span>
           </header>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={publicUrlBase + post.image_path} alt={post.caption ?? ""} className="w-full max-h-[520px] object-cover" />
+          {post.media_type === "video" ? (
+            <video src={publicUrlBase + post.image_path} controls playsInline preload="metadata" className="w-full max-h-[520px] bg-black" />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={publicUrlBase + post.image_path} alt={post.caption ?? ""} className="w-full max-h-[520px] object-cover" />
+          )}
           {post.caption && <p className="text-sm text-gray px-4 py-3">{post.caption}</p>}
         </article>
       ))}

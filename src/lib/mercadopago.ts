@@ -244,9 +244,19 @@ export async function deleteCustomerCard(customerId: string, cardId: string): Pr
   await mpFetch(`/v1/customers/${customerId}/cards/${cardId}`, { method: "DELETE" });
 }
 
-/** Consulta o pagamento (usado pelo webhook e pela tela do PIX). */
+/**
+ * Consulta o pagamento (usado pelo webhook e pela tela do PIX).
+ *
+ * ⚠️ DEVOLVE TAMBÉM O COPIA-E-COLA E O QR, e isso não é enfeite: é o que
+ * permite ao cliente VOLTAR para a tela e continuar pagando. O código do Pix
+ * chegava uma única vez, no retorno da criação da cobrança, e vivia só no
+ * `useState` da aba — sair da tela apagava o código de um Pix que continuava
+ * pagável no Mercado Pago. A cobrança é a fonte da verdade, e ela guarda o
+ * BR Code: basta perguntar de novo, sem duplicar nada no nosso banco.
+ */
 export async function getMercadoPagoPayment(id: string) {
   const p = await mpFetch(`/v1/payments/${id}`, { method: "GET" });
+  const tx = p?.point_of_interaction?.transaction_data;
   return {
     id: String(p.id),
     status: String(p.status),
@@ -254,7 +264,30 @@ export async function getMercadoPagoPayment(id: string) {
     amount: Number(p.transaction_amount ?? 0),
     externalReference: p.external_reference ? String(p.external_reference) : null,
     mapped: mapStatus(String(p.status)),
+    pixQrCode: tx?.qr_code ? String(tx.qr_code) : undefined,
+    pixQrCodeBase64: tx?.qr_code_base64 ? String(tx.qr_code_base64) : undefined,
+    pixExpiresAt: tx?.expiration_date ? String(tx.expiration_date) : undefined,
   };
+}
+
+/**
+ * Cancela uma cobrança que ainda NÃO foi paga (o cliente desistiu do Pix e
+ * quer pagar de outro jeito).
+ *
+ * Por que cancelar no gateway em vez de só ignorar a linha do nosso lado: o
+ * BR Code continua pagável até expirar. Abandonado sem cancelar, ele vira um
+ * segundo caminho de pagamento para o MESMO serviço — o cliente paga no
+ * cartão, acha o QR velho no histórico do banco e paga de novo.
+ *
+ * O MP só aceita cancelar pagamento pendente; se já tiver sido pago, responde
+ * erro — e é por isso que quem chama confere o estado ANTES (ver `gateway.ts`).
+ */
+export async function cancelMercadoPagoPayment(id: string): Promise<void> {
+  await mpFetch(`/v1/payments/${id}`, {
+    method: "PUT",
+    body: JSON.stringify({ status: "cancelled" }),
+    idempotencyKey: `cancel-${id}`,
+  });
 }
 
 /**

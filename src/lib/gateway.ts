@@ -134,10 +134,22 @@ export async function createEscrowCharge(input: ChargeInput): Promise<ChargeResu
   };
 }
 
-/** Estado atual da cobrança no gateway (tela do PIX faz polling nisto). */
+/**
+ * Estado atual da cobrança no gateway (tela do PIX faz polling nisto).
+ *
+ * Vem junto o copia-e-cola do Pix, quando a cobrança ainda o tiver: é assim
+ * que a tela se REIDRATA depois que o cliente sai e volta. Guardar o BR Code
+ * no nosso banco seria copiar um dado que já tem dono e prazo de validade.
+ */
 export async function fetchChargeStatus(
   chargeId: string,
-): Promise<{ status: ChargeResult["status"]; detail?: string } | null> {
+): Promise<{
+  status: ChargeResult["status"];
+  detail?: string;
+  pixQrCode?: string;
+  pixQrCodeBase64?: string;
+  pixExpiresAt?: string;
+} | null> {
   if (chargeId.startsWith("pi_")) {
     const stripe = await import("./stripe");
     try {
@@ -151,9 +163,73 @@ export async function fetchChargeStatus(
   const mp = await import("./mercadopago");
   try {
     const p = await mp.getMercadoPagoPayment(chargeId);
-    return { status: p.mapped, detail: p.statusDetail };
-  } catch {
+    return {
+      status: p.mapped,
+      detail: p.statusDetail,
+      pixQrCode: p.pixQrCode,
+      pixQrCodeBase64: p.pixQrCodeBase64,
+      pixExpiresAt: p.pixExpiresAt,
+    };
+  } catch (e: any) {
+    /**
+     * ⚠️ ESTE `catch` ERA MUDO, e é caro: quem chama entende `null` como
+     * "não consegui saber" e mostra ao cliente uma tela sem QR — idêntica à de
+     * um pedido que nunca teve cobrança. Gateway fora do ar, token trocado e
+     * id inexistente viram todos o mesmo silêncio. O log é o que separa os
+     * três sem obrigar ninguém a adivinhar.
+     */
+    console.error("[gateway] não foi possível consultar a cobrança", {
+      chargeId,
+      erro: e?.message ?? String(e),
+    });
     return null;
+  }
+}
+
+/**
+ * Cancela no gateway uma cobrança que ainda não foi paga.
+ *
+ * Devolve `false` quando não deu (já pago, já cancelado, gateway fora do ar) —
+ * nunca lança. Quem chama decide o que fazer, e a decisão é sempre a mesma:
+ * na dúvida, NÃO abandonar a cobrança do nosso lado, porque abandonar uma
+ * cobrança que na verdade foi paga é perder dinheiro do cliente de vista.
+ */
+export async function cancelCharge(chargeId: string): Promise<boolean> {
+  if (chargeId.startsWith("pi_")) {
+    const stripe = await import("./stripe");
+    try {
+      await stripe.refundStripe(chargeId);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  // mock (sem credencial): não existe nada lá fora para cancelar
+  if (!isMercadoPagoConfigured()) return true;
+  const mp = await import("./mercadopago");
+  try {
+    await mp.cancelMercadoPagoPayment(chargeId);
+    return true;
+  } catch (e: any) {
+    const msg = e?.message ?? String(e);
+    /**
+     * 404 = a cobrança NÃO EXISTE para esta credencial, e cobrança que não
+     * existe não pode ser paga por ninguém: deixar o cliente seguir é seguro.
+     *
+     * Sem esta exceção, um `false` aqui trancava o pedido para sempre — e o
+     * caso não é hipotético: ao trocar as credenciais de TESTE pelas de
+     * PRODUÇÃO, toda cobrança criada no sandbox vira 404, porque ela vive no
+     * outro ambiente. O cliente ficaria com uma linha pendente impossível de
+     * encerrar e sem poder abrir outra.
+     */
+    if (/\(404\)/.test(msg)) {
+      console.warn("[gateway] cobrança inexistente para esta credencial — tratando como encerrada", {
+        chargeId,
+      });
+      return true;
+    }
+    console.warn("[gateway] não foi possível cancelar a cobrança", { chargeId, erro: msg });
+    return false;
   }
 }
 

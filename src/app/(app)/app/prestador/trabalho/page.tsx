@@ -7,6 +7,7 @@ import { RequestCard } from "@/components/prestador/RequestCard";
 import { TrabalhoView } from "@/components/prestador/TrabalhoView";
 import { JobSwitcher } from "@/components/prestador/JobSwitcher";
 import { AutoRefresh } from "@/components/ui/AutoRefresh";
+import { Abas, ABAS_PRESTADOR } from "@/components/agenda/Abas";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +54,23 @@ export default async function TrabalhoPage({
     jobs.find((j: any) => ["a_caminho", "em_andamento"].includes(j.status) && !j.provider_done_at) ??
     jobs[0] ??
     null;
+
+  /**
+   * Para a lista: qual serviço já teve a proposta ACEITA pelo cliente e qual
+   * conversa é de qual serviço (contador de mensagens por linha). Duas
+   * consultas para a lista inteira — nada de uma por serviço.
+   */
+  const jobIds = jobs.map((j: any) => j.id as string);
+  const aceitos = new Set<string>();
+  const conversaDoPedido = new Map<string, string>();
+  if (jobIds.length > 0) {
+    const [{ data: props }, { data: convs }] = await Promise.all([
+      supabase.from("proposals").select("request_id").eq("provider_id", profile!.id).eq("status", "aceita").in("request_id", jobIds),
+      supabase.from("conversations").select("id, request_id").eq("type", "servico").in("request_id", jobIds),
+    ]);
+    for (const p of props ?? []) aceitos.add((p as any).request_id);
+    for (const c of convs ?? []) conversaDoPedido.set((c as any).request_id, (c as any).id);
+  }
 
   const jobPhotos = current ? await signRequestPhotos(supabase, (current.photos as string[]) ?? []) : [];
   const normalized = current ? { ...current, photos: jobPhotos } : null;
@@ -139,6 +157,7 @@ export default async function TrabalhoPage({
 
   return (
     <div className="space-y-4">
+      <Abas itens={ABAS_PRESTADOR} ativa="/app/prestador/trabalho" />
       {/* pagamento do cliente / aprovação chegam sozinhos */}
       <AutoRefresh seconds={15} />
       {jobs.length > 1 && (
@@ -154,8 +173,11 @@ export default async function TrabalhoPage({
             clientName: j.client?.full_name ?? "Cliente",
             price: j.final_price ?? j.estimated_price ?? null,
             quoted: j.final_price != null,
+            accepted: aceitos.has(j.id),
+            conversationId: conversaDoPedido.get(j.id) ?? null,
           }))}
           currentId={current?.id ?? null}
+          currentUserId={profile!.id}
         />
       )}
 
@@ -168,6 +190,7 @@ export default async function TrabalhoPage({
             : null
         }
         defaultAdvancePct={profile!.advance_pct ?? 0}
+        destaque={jobs.length > 1}
       />
 
       {/* Propostas enviadas — a negociação acontece aqui, no mesmo card da

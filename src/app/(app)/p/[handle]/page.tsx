@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Star, ShieldCheck, BadgeCheck, Users, MapPin } from "lucide-react";
+import { Star, ShieldCheck, BadgeCheck, Users, MapPin, Wallet, Building2, Plus, Play, ArrowRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { CategoryIcon } from "@/components/ui/icons";
 import { Logo } from "@/components/ui/Logo";
@@ -17,7 +17,7 @@ export default async function ProfilerPublicPage({ params }: { params: Promise<{
 
   const { data: prov } = await supabase
     .from("profiles")
-    .select("id, full_name, handle, headline, bio, city, rating, jobs_done, seal_active, avatar_path, specialties, card_category_id, card_headline, category:service_categories!profiles_category_id_fkey(name, slug)")
+    .select("id, full_name, handle, headline, bio, city, rating, jobs_done, seal_active, avatar_path, specialties, advance_pct, card_category_id, card_headline, category:service_categories!profiles_category_id_fkey(name, slug)")
     .ilike("handle", handle)
     .eq("role", "prestador")
     .eq("status", "aprovado")
@@ -51,11 +51,33 @@ export default async function ProfilerPublicPage({ params }: { params: Promise<{
     ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/${prov.avatar_path}`
     : null;
 
+  /**
+   * AS 8 DO PERFIL (Fixly 14, pág. 4): *"aparecendo 8 fotos, da escolha do
+   * cara, daí o buraco da 9ª seria um mais que leva para todas"*. Os
+   * destaques que ele marcou vêm primeiro; sem destaque, as mais recentes.
+   */
   const { data: items } = await supabase
     .from("portfolio_items")
-    .select("id, image_path, caption")
+    .select("id, image_path, caption, media_type, featured")
     .eq("provider_id", prov.id)
+    .order("featured", { ascending: false })
     .order("created_at", { ascending: false });
+  const todosItens = (items ?? []) as any[];
+  const NA_GRADE = 8;
+  const grade = todosItens.length > NA_GRADE + 1 ? todosItens.slice(0, NA_GRADE) : todosItens;
+  const restantes = todosItens.length - grade.length;
+
+  /**
+   * EMPRESA VINCULADA (Fixly 14.3, item 4): o profissional que também anuncia
+   * a empresa dele (empreiteiros) aparece com o link para a página dela. A RLS
+   * de `empreiteiros` só mostra anúncio ATIVO a terceiros.
+   */
+  const { data: empresa } = await supabase
+    .from("empreiteiros")
+    .select("company_name, handle")
+    .eq("owner_id", prov.id)
+    .eq("subscription_active", true)
+    .maybeSingle();
 
   const { count: followers } = await supabase
     .from("follows")
@@ -117,6 +139,11 @@ export default async function ProfilerPublicPage({ params }: { params: Promise<{
                 <span className="inline-flex items-center gap-1 whitespace-nowrap"><BadgeCheck className="h-4 w-4" /> {prov.jobs_done ?? 0} serviços</span>
                 <span className="inline-flex items-center gap-1 whitespace-nowrap"><Users className="h-4 w-4" /> {followers ?? 0} seguidores</span>
                 {prov.city && <span className="inline-flex items-center gap-1 whitespace-nowrap"><MapPin className="h-4 w-4" /> {prov.city}</span>}
+                {/* adiantamento padrão dele (Fixly 14, pág. 7: "não está
+                    aparecendo quando coloco nas configurações do profiler") */}
+                {(prov.advance_pct ?? 0) > 0 && (
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap"><Wallet className="h-4 w-4" /> {prov.advance_pct}% adiantado</span>
+                )}
               </div>
             </div>
           </div>
@@ -136,6 +163,20 @@ export default async function ProfilerPublicPage({ params }: { params: Promise<{
           )}
 
           {prov.bio && <p className="text-sm text-gray mt-4 leading-relaxed">{prov.bio}</p>}
+
+          {empresa?.handle && (
+            <Link
+              href={`/e/${empresa.handle}`}
+              className="mt-4 flex items-center gap-3 rounded-xl border border-black/10 px-4 py-3 hover:bg-black/[0.02] transition"
+            >
+              <Building2 className="h-5 w-5 text-ink shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs text-gray-light">Empresa</span>
+                <span className="block text-sm font-semibold text-ink truncate">{empresa.company_name}</span>
+              </span>
+              <ArrowRight className="h-4 w-4 text-gray-light shrink-0" />
+            </Link>
+          )}
 
           {elite ? (
             <div className="mt-3 flex items-center gap-2 rounded-xl bg-success/5 text-success px-4 py-2.5 text-sm">
@@ -178,18 +219,41 @@ export default async function ProfilerPublicPage({ params }: { params: Promise<{
         {/* Portfólio */}
         <div>
           <h2 className="font-semibold text-ink mb-3">Portfólio</h2>
-          {(items ?? []).length === 0 ? (
+          {todosItens.length === 0 ? (
             <div className="bg-white rounded-2xl border border-black/5 p-10 text-center text-gray-light">
               Este profissional ainda não publicou fotos.
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {(items ?? []).map((it: any) => (
-                <a key={it.id} href={publicUrlBase + it.image_path} rel="noreferrer" className="aspect-square rounded-xl overflow-hidden bg-white block">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={publicUrlBase + it.image_path} alt={it.caption ?? ""} className="h-full w-full object-cover hover:scale-105 transition" />
-                </a>
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+              {grade.map((it: any) => (
+                <Link
+                  key={it.id}
+                  href={`/p/${prov.handle}/fotos#f-${it.id}`}
+                  className="relative aspect-square rounded-xl overflow-hidden bg-white block"
+                >
+                  {it.media_type === "video" ? (
+                    <>
+                      <video src={`${publicUrlBase + it.image_path}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/20">
+                        <Play className="h-7 w-7 fill-white text-white" />
+                      </span>
+                    </>
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={publicUrlBase + it.image_path} alt={it.caption ?? ""} loading="lazy" className="h-full w-full object-cover hover:scale-105 transition" />
+                  )}
+                </Link>
               ))}
+              {restantes > 0 && (
+                <Link
+                  href={`/p/${prov.handle}/fotos`}
+                  className="aspect-square rounded-xl bg-ink text-white flex flex-col items-center justify-center gap-1 hover:bg-ink-soft transition"
+                  aria-label={`Ver todas as ${todosItens.length} publicações`}
+                >
+                  <Plus className="h-7 w-7" />
+                  <span className="text-sm font-semibold">+{restantes}</span>
+                </Link>
+              )}
             </div>
           )}
         </div>

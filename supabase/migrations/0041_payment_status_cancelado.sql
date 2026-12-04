@@ -1,0 +1,44 @@
+-- ============================================================
+--  0041 — O PEDIDO TRAVAVA ENTRE DOIS MEIOS DE PAGAMENTO
+--
+--  Relato do dono (25/09/2026), testando o fluxo com R$ 5,00:
+--
+--    "tentei pagar com pix e nem o copia e cola ou QR-code estão funcionando,
+--     aí tentei testar pelo cartão e não deixa eu finalizar porque diz que tem
+--     outro método em andamento, mas saindo da aba do pix e voltando não tem
+--     mais nada de chave ou QR-code"
+--
+--  São dois defeitos que se trancam um no outro:
+--
+--    1. o copia-e-cola e o QR viviam SÓ no `useState` da aba (o retorno de
+--       `processPayment`). Sair da tela apagava o código, e não havia caminho
+--       nenhum para recuperá-lo — a cobrança seguia viva no Mercado Pago;
+--    2. a trava de cobrança dupla em `processPayment` recusava QUALQUER nova
+--       tentativa enquanto existisse linha diferente de `reembolsado` —
+--       inclusive uma `pendente` que ninguém pagou. Então não dava para gerar
+--       o Pix de novo nem trocar para cartão.
+--
+--  Resultado: pedido aceito, cliente sem código para pagar e sem poder tentar
+--  outra forma. Beco sem saída, e o dinheiro nunca entra.
+--
+--  A saída é o cliente poder ABANDONAR a cobrança pendente — cancelando-a
+--  também no gateway, para não ficar um QR pagável solto por aí — e começar
+--  outra. Só que `payment_status` não tinha como dizer isso:
+--
+--    ('retido','liberado','reembolsado','pendente')   ← depois da 0038
+--
+--  `reembolsado` seria mentira (não houve dinheiro para devolver) e ainda
+--  poluiria o relatório de reembolsos. Daí o valor novo.
+--
+--  ⚠️ POR QUE `provider_balance` NÃO PRECISA MUDAR: ela soma por status
+--  (`liberado`, `retido`, `advance_released_at`). Uma linha `cancelado` não
+--  entra em nenhuma dessas contas — some do saldo sozinha, que é o certo.
+--  Fosse `reembolsado`, o mesmo valeria, mas o extrato do prestador e o
+--  faturamento passariam a mostrar um estorno que nunca existiu.
+--
+--  ⚠️ ESTA MIGRAÇÃO VEM SOZINHA NO ARQUIVO, como a 0038 e pelo mesmo motivo:
+--  `alter type ... add value` não pode ser usado por outra instrução na mesma
+--  transação que o criou. O código que grava 'cancelado' sobe DEPOIS dela.
+-- ============================================================
+
+alter type public.payment_status add value if not exists 'cancelado';

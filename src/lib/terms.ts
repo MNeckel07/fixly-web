@@ -1,6 +1,10 @@
 import type { Role } from "./brand";
 
 /**
+ * 1.3 (Fixly Calendar, dez/2026): entrou a cláusula "Agenda e lembretes" nos
+ * dois termos — o PDF exige dizer que a agenda é só uma facilidade e que
+ * comparecer no dia combinado é responsabilidade das partes.
+ *
  * ⚠️ SUBIU PARA 1.2 PORQUE A CLÁUSULA 9 MUDOU (Fixly 13).
  *
  * O Selo deixou de ser "4,5★ com histórico" e passou a exigir 10 serviços e
@@ -12,7 +16,7 @@ import type { Role } from "./brand";
  * segue com 1.1 gravado, que é exatamente o correto: foi essa versão que ele
  * aceitou. Cadastros novos gravam 1.2.
  */
-export const TERMS_VERSION = "1.2";
+export const TERMS_VERSION = "1.3";
 
 /**
  * Encarregado pelo Tratamento de Dados (DPO) — exigência do art. 41 da LGPD.
@@ -27,6 +31,11 @@ export const DPO = {
 
 type Section = { h: string; p: string };
 type Terms = { title: string; sections: Section[] };
+
+const COMMON_AGENDA: Section = {
+  h: "Agenda e lembretes (Fixly Calendar)",
+  p: "A marcação de datas pelo chat, o calendário e os lembretes por e-mail são apenas uma facilidade oferecida pelo Fixly. A responsabilidade por comparecer no dia e horário combinados é das partes. A falha, o atraso ou a ausência de um lembrete não altera o que foi combinado nem afasta as regras de cancelamento destes Termos. Cancelar uma data na agenda não cancela o serviço: o cancelamento do serviço segue o fluxo próprio da plataforma.",
+};
 
 const COMMON_LGPD: Section = {
   h: "Proteção de dados (LGPD)",
@@ -102,6 +111,7 @@ export const TERMS: Record<Exclude<Role, "admin">, Terms> = {
         p: "Enseja revogação imediata do Selo, sem prazo prévio de regularização: fraude, tentativa de fraude ou falsidade documental confirmada; manipulação comprovada de avaliações; dano grave causado a cliente ou a terceiro, com apuração concluída; conduta de assédio, ameaça, violência ou discriminação; e solicitação reiterada de pagamento fora da plataforma. A revogação é comunicada ao profissional com indicação da motivação e das evidências consideradas, resguardados dados de terceiros.",
       },
       COMMON_ISENCAO,
+      COMMON_AGENDA,
       COMMON_LGPD,
       COMMON_DPO,
       {
@@ -155,6 +165,7 @@ export const TERMS: Record<Exclude<Role, "admin">, Terms> = {
         p: "O contratante pode denunciar condutas irregulares a qualquer momento — pela tela do serviço ou ao avaliar. São exemplos: cobrança por fora da plataforma, fraude, dano causado no atendimento, assédio, ameaça ou discriminação. As denúncias são analisadas pela equipe do Fixly e podem levar à perda do Selo, à suspensão ou ao encerramento do cadastro do profissional.",
       },
       COMMON_ISENCAO,
+      COMMON_AGENDA,
       COMMON_LGPD,
       COMMON_DPO,
       COMMON_JURIS,

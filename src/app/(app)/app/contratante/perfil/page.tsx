@@ -2,6 +2,7 @@ import { getProfile } from "@/lib/auth";
 import { ProfileCard } from "@/components/shell/ProfileCard";
 import { ProfileEditor } from "@/components/shell/ProfileEditor";
 import { ChangePassword } from "@/components/shell/ChangePassword";
+import { DeleteAccount } from "@/components/shell/DeleteAccount";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,7 @@ export default async function PerfilContratante() {
         }}
       />
       <ChangePassword />
+      <DeleteAccount />
     </div>
   );
 }

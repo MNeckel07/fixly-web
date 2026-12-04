@@ -1,5 +1,14 @@
 # 06 — Próximos passos e instruções para a próxima sessão
 
+# 📍 PONTO DE PARADA — 04/12/2026 (rodada *Fixly 14* + *Calendar* · IMPLEMENTADA, NÃO PUBLICADA)
+
+Tudo em `docs/11-rodada-fixly-14.md` (seção "Status"). Build e `tsc` limpos;
+0042, 0043 e 0044 ensaiadas com rollback no banco real, **nenhuma aplicada**.
+Ordem da publicação (só com OK do dono): aplicar 0042 → 0043 → 0044, depois
+commit + push (o push é o deploy). Pendências de DADO que esperam OK: limpar os
+3 pagamentos duplicados do pedido de 10/09 e desligar o `fix_badge` do Arthur.
+
+
 # 📍 PONTO DE PARADA — 01/09/2026 (rodada *Fixly 12* · IMPLEMENTADA, NÃO PUBLICADA)
 
 Fonte: `Ideia do Projeto/Fixly parte 12.pdf` (5 páginas, 16 recortes de tela),

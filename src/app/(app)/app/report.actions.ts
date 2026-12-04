@@ -4,6 +4,7 @@ import { createClient, createAdminClient } from "@/lib/supabase/server";
 // ⚠️ NÃO reexportar daqui: arquivo "use server" só pode exportar funções async
 // (ver o comentário em lib/reports.ts — foi o que quebrou cancelar/editar).
 import { MOTIVOS, type MotivoDenuncia } from "@/lib/reports";
+import { avisarEquipe } from "@/lib/staff";
 
 /**
  * DENÚNCIAS
@@ -47,6 +48,17 @@ export async function createReport(input: {
     console.error("[denuncia] recusada:", error.message);
     return { ok: false, error: "Não foi possível registrar a denúncia. Se persistir, fale com o suporte." };
   }
+  // equipe avisada por e-mail (Fixly 14, pág. 8). Sem nomes nem o texto no
+  // e-mail: denúncia é assunto sensível, o detalhe fica no painel.
+  const motivo = MOTIVOS.find((m) => m.id === input.category);
+  await avisarEquipe({
+    perm: "denuncias",
+    subject: "Nova denúncia no Fixly",
+    title: "Chegou uma denúncia",
+    lead: `Motivo: <b>${motivo?.label ?? input.category}</b>. Ela está aberta no painel aguardando análise.`,
+    path: "/admin/denuncias",
+    cta: "Abrir denúncias",
+  });
   return { ok: true };
 }
 

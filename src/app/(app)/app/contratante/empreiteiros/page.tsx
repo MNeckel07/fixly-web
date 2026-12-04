@@ -12,7 +12,7 @@ export default async function EmpreiteirosPage() {
 
   const { data } = await supabase
     .from("empreiteiros")
-    .select("id, company_name, handle, category_ids, specialties, description, city, phone, whatsapp, category:service_categories(name, slug)")
+    .select("id, owner_id, company_name, handle, logo_path, category_ids, specialties, description, city, phone, whatsapp, category:service_categories(name, slug)")
     .eq("subscription_active", true)
     .order("created_at", { ascending: false });
 
@@ -32,27 +32,40 @@ export default async function EmpreiteirosPage() {
    * empresa feito na memória — nada de uma consulta por card.
    */
   const empIds = empreiteiros.map((e: any) => e.id);
-  const miniaturas: Record<string, string[]> = {};
+  const miniaturas: Record<string, { path: string; video: boolean }[]> = {};
   if (empIds.length > 0) {
     const { data: fotos } = await supabase
       .from("empreiteiro_items")
-      .select("empreiteiro_id, image_path, created_at")
+      .select("empreiteiro_id, image_path, media_type, created_at")
       .in("empreiteiro_id", empIds)
       .order("created_at", { ascending: false })
       .limit(400);
-    for (const f of (fotos ?? []) as { empreiteiro_id: string; image_path: string }[]) {
+    for (const f of (fotos ?? []) as { empreiteiro_id: string; image_path: string; media_type: string | null }[]) {
       const lista = (miniaturas[f.empreiteiro_id] ??= []);
-      if (lista.length < 4) lista.push(f.image_path);
+      if (lista.length < 4) lista.push({ path: f.image_path, video: f.media_type === "video" });
     }
   }
 
   const portfolioBase = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/portfolio/`;
 
+  // "Ver minha empresa" (Fixly 14.2): o anúncio do próprio usuário, ativo ou
+  // não — inativo ele não aparece na lista, e o botão leva à edição.
+  const { data: minha } = await supabase
+    .from("empreiteiros")
+    .select("handle, subscription_active")
+    .eq("owner_id", userId)
+    .maybeSingle();
+
   return (
     <div className="max-w-2xl mx-auto">
       <h1 className="text-2xl font-bold text-ink mb-1">Empreiteiros</h1>
       <p className="text-gray mb-5">Quer achar um empreiteiro para a sua obra? Busque e fale direto com a empresa.</p>
-      <EmpreiteirosDirectory empreiteiros={empreiteiros} miniaturas={miniaturas} portfolioBase={portfolioBase} />
+      <EmpreiteirosDirectory
+        empreiteiros={empreiteiros}
+        miniaturas={miniaturas}
+        portfolioBase={portfolioBase}
+        minhaEmpresa={minha ? { handle: minha.handle, ativa: !!minha.subscription_active } : null}
+      />
     </div>
   );
 }

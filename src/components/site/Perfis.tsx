@@ -36,7 +36,7 @@ const LADOS: Lado[] = [
     fotoUma: "/pro-um-busto.webp",
     fotoTres: "/pro-tres-busto.webp",
     titulo: "Mostre o seu trabalho",
-    texto: "Receba pedidos de quem precisa hoje, no seu bairro.",
+    texto: "Receba pedidos de quem precisa hoje, no seu bairro ou região.",
     chamada: "Trabalhar com a Fixly",
   },
   {

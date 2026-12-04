@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Building2, MapPin, Phone, MessageCircle } from "lucide-react";
+import { Building2, MapPin, Phone, MessageCircle, User } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { CategoryIcon } from "@/components/ui/icons";
 import { Logo } from "@/components/ui/Logo";
@@ -16,7 +16,7 @@ export default async function EmpreiteiroPublicPage({ params }: { params: Promis
 
   const { data: emp } = await supabase
     .from("empreiteiros")
-    .select("id, company_name, handle, category_id, category_ids, specialties, description, city, phone, whatsapp, subscription_active, category:service_categories(name, slug)")
+    .select("id, owner_id, company_name, handle, logo_path, category_id, category_ids, specialties, description, city, phone, whatsapp, subscription_active, category:service_categories(name, slug)")
     .ilike("handle", handle)
     .maybeSingle();
 
@@ -30,9 +30,22 @@ export default async function EmpreiteiroPublicPage({ params }: { params: Promis
 
   const { data: items } = await supabase
     .from("empreiteiro_items")
-    .select("id, image_path")
+    .select("id, image_path, media_type")
     .eq("empreiteiro_id", emp.id)
     .order("created_at", { ascending: false });
+
+  /**
+   * O DONO É PROFISSIONAL NO FIXLY? (Fixly 14.2) — o perfil dele liga à
+   * empresa; a empresa liga de volta ao perfil. Só aparece se o perfil é
+   * público (prestador aprovado com @) — a RLS já esconde o resto.
+   */
+  const { data: dono } = await supabase
+    .from("profiles")
+    .select("full_name, handle, avatar_path, role, status")
+    .eq("id", emp.owner_id)
+    .maybeSingle();
+  const perfilDono = dono && dono.role === "prestador" && dono.status === "aprovado" && dono.handle ? dono : null;
+  const avatarBase = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/`;
 
   const publicUrlBase = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/portfolio/`;
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://fixly.company";
@@ -54,9 +67,14 @@ export default async function EmpreiteiroPublicPage({ params }: { params: Promis
       <main className="max-w-2xl mx-auto px-4 py-6 space-y-5">
         <div className="bg-white rounded-2xl border border-black/5 p-6">
           <div className="flex items-start gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-canvas text-ink shrink-0">
-              <Building2 className="h-8 w-8" strokeWidth={1.5} />
-            </div>
+            {emp.logo_path ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={avatarBase + emp.logo_path} alt={emp.company_name} className="h-16 w-16 rounded-2xl object-cover border border-black/5 shrink-0" />
+            ) : (
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-canvas text-ink shrink-0">
+                <Building2 className="h-8 w-8" strokeWidth={1.5} />
+              </div>
+            )}
             <div className="min-w-0 flex-1">
               <h1 className="text-xl font-bold text-ink">{emp.company_name}</h1>
               <p className="text-gray">{category?.name ?? "Empreiteiro"}{emp.city ? ` · ${emp.city}` : ""}</p>
@@ -74,7 +92,7 @@ export default async function EmpreiteiroPublicPage({ params }: { params: Promis
             </div>
           )}
 
-          {emp.description && <p className="text-sm text-gray mt-4 leading-relaxed">{emp.description}</p>}
+          {emp.description && <p className="text-sm text-gray mt-4 leading-relaxed whitespace-pre-line break-words">{emp.description}</p>}
 
           <div className="flex flex-wrap gap-2 mt-5">
             {emp.whatsapp && (
@@ -102,6 +120,27 @@ export default async function EmpreiteiroPublicPage({ params }: { params: Promis
           </div>
         </div>
 
+        {perfilDono && (
+          <Link
+            href={`/p/${perfilDono.handle}`}
+            className="flex items-center gap-3 bg-white rounded-2xl border border-black/5 p-4 hover:bg-black/[0.02] transition"
+          >
+            {perfilDono.avatar_path ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={avatarBase + perfilDono.avatar_path} alt="" className="h-11 w-11 rounded-xl object-cover shrink-0" />
+            ) : (
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-canvas text-ink shrink-0">
+                <User className="h-5 w-5" />
+              </span>
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs text-gray-light">Responsável no Fixly</span>
+              <span className="block font-semibold text-ink truncate">{perfilDono.full_name}</span>
+            </span>
+            <span className="text-sm font-semibold text-primary-dark shrink-0">Ver perfil</span>
+          </Link>
+        )}
+
         <div>
           <h2 className="font-semibold text-ink mb-3">Trabalhos</h2>
           {(items ?? []).length === 0 ? (
@@ -110,12 +149,23 @@ export default async function EmpreiteiroPublicPage({ params }: { params: Promis
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {(items ?? []).map((it: any) => (
-                <a key={it.id} href={publicUrlBase + it.image_path} rel="noreferrer" className="aspect-square rounded-xl overflow-hidden bg-white block">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={publicUrlBase + it.image_path} alt="" className="h-full w-full object-cover hover:scale-105 transition" />
-                </a>
-              ))}
+              {(items ?? []).map((it: any) =>
+                it.media_type === "video" ? (
+                  <video
+                    key={it.id}
+                    src={publicUrlBase + it.image_path}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="aspect-square w-full rounded-xl bg-black object-cover"
+                  />
+                ) : (
+                  <a key={it.id} href={publicUrlBase + it.image_path} rel="noreferrer" className="aspect-square rounded-xl overflow-hidden bg-white block">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={publicUrlBase + it.image_path} alt="" className="h-full w-full object-cover hover:scale-105 transition" />
+                  </a>
+                ),
+              )}
             </div>
           )}
         </div>

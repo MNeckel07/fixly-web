@@ -16,9 +16,9 @@ export const dynamic = "force-dynamic";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ erro?: string; next?: string }>;
+  searchParams: Promise<{ erro?: string; next?: string; conta?: string }>;
 }) {
-  const { erro } = await searchParams;
+  const { erro, conta } = await searchParams;
 
   const ambiente = appRole((await headers()).get("host"));
   // "Ficar conectado": quem já tem sessão válida entra direto, sem passar pelo
@@ -91,6 +91,11 @@ export default async function LoginPage({
           <div className="lg:hidden mb-8">
             <Logo size={28} variant="dark" />
           </div>
+          {conta === "excluida" && (
+            <p className="mb-5 rounded-xl bg-success/10 text-success px-4 py-3 text-sm">
+              Sua conta foi excluída. Obrigado por ter usado o Fixly.
+            </p>
+          )}
           <Suspense fallback={<div className="h-96" />}>
             <LoginForm ambiente={ambiente} />
           </Suspense>

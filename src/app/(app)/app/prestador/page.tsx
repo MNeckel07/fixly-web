@@ -256,6 +256,7 @@ export default async function PrestadorHome() {
       monthLabel={monthLabel}
       defaultAdvancePct={profile!.advance_pct ?? 0}
       busy={busy}
+      vitrine={!!profile!.fix_badge}
       />
     </>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ProfilerDirectory } from "@/components/contratante/ProfilerDirectory";
+import { ProfilerDirectory, type Miniatura, type FiltroAtual } from "@/components/contratante/ProfilerDirectory";
 import { Feed } from "@/components/profiler/Feed";
 
 type Provider = {
@@ -15,8 +15,16 @@ type Provider = {
   avatar_path: string | null;
   seal_active?: boolean | null;
   category: { name: string; slug: string } | null;
+  distanciaKm?: number | null;
 };
-type Post = { id: string; image_path: string; caption: string | null; created_at: string; provider: { full_name: string; handle: string | null } | null };
+type Post = {
+  id: string;
+  image_path: string;
+  media_type?: string | null;
+  caption: string | null;
+  created_at: string;
+  provider: { full_name: string; handle: string | null } | null;
+};
 
 export function ProfilerTabs({
   providers,
@@ -26,15 +34,20 @@ export function ProfilerTabs({
   publicUrlBase,
   miniaturas = {},
   showRequestButton = true,
+  cidades = [],
+  filtro = { tipo: "todos" },
+  localCadastro = null,
 }: {
   providers: Provider[];
   currentUserId: string;
   followingIds: string[];
   feed: Post[];
   publicUrlBase: string;
-  /** id do profissional -> até 4 caminhos de foto do portfólio (Fixly 13.2). */
-  miniaturas?: Record<string, string[]>;
+  miniaturas?: Record<string, Miniatura[]>;
   showRequestButton?: boolean;
+  cidades?: string[];
+  filtro?: FiltroAtual;
+  localCadastro?: { lat: number; lng: number } | null;
 }) {
   const [tab, setTab] = useState<"explorar" | "seguindo">("explorar");
 
@@ -55,7 +68,17 @@ export function ProfilerTabs({
       </div>
 
       {tab === "explorar" ? (
-        <ProfilerDirectory providers={providers} currentUserId={currentUserId} followingIds={followingIds} showRequestButton={showRequestButton} miniaturas={miniaturas} portfolioBase={publicUrlBase} />
+        <ProfilerDirectory
+          providers={providers}
+          currentUserId={currentUserId}
+          followingIds={followingIds}
+          showRequestButton={showRequestButton}
+          miniaturas={miniaturas}
+          portfolioBase={publicUrlBase}
+          cidades={cidades}
+          filtro={filtro}
+          localCadastro={localCadastro}
+        />
       ) : (
         <Feed posts={feed} publicUrlBase={publicUrlBase} />
       )}

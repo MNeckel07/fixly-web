@@ -111,11 +111,16 @@ export async function POST(request: NextRequest) {
         .limit(1);
       if ((jaAvisado ?? []).length) continue;
 
-      const { data: pay } = await admin
+      // tentativa abandonada/estornada não conta, e `maybeSingle()` com duas
+      // linhas devolveria erro + `null` — o aviso simplesmente não sairia (0041)
+      const { data: pagamentos } = await admin
         .from("payments")
         .select("status, amount")
         .eq("request_id", req.id)
-        .maybeSingle();
+        .not("status", "in", "(reembolsado,cancelado)")
+        .order("created_at", { ascending: false })
+        .limit(1);
+      const pay = pagamentos?.[0];
       if (pay?.status !== "retido") continue;
 
       const cliente = await contatoDe(admin, req.client_id);
@@ -159,17 +164,22 @@ export async function POST(request: NextRequest) {
 
   for (const req of (aLiberar ?? []) as Alvo[]) {
     try {
-      const { data: pay } = await admin
+      const { data: pagamentos } = await admin
         .from("payments")
-        .select("gateway_id, method, status")
+        .select("id, gateway_id, method, status")
         .eq("request_id", req.id)
-        .maybeSingle();
+        .not("status", "in", "(reembolsado,cancelado)")
+        .order("created_at", { ascending: false })
+        .limit(1);
+      const pay = pagamentos?.[0];
 
       // Serviço sem pagamento retido não tem o que liberar (Selo Fixly roda o
       // fluxo inteiro sem gateway, `no_charge`), mas ainda precisa ser fechado.
       if (pay && pay.status === "retido") {
         if (pay.gateway_id) await releaseEscrow(pay.gateway_id);
         const quando = new Date();
+        // por `id`: liberar por `request_id` promoveria junto as tentativas
+        // abandonadas do mesmo pedido, criando saldo do nada (0041)
         await admin
           .from("payments")
           .update({
@@ -177,7 +187,7 @@ export async function POST(request: NextRequest) {
             released_at: quando.toISOString(),
             available_at: settlementDate((pay.method as PayMethod) ?? "pix", quando).toISOString(),
           })
-          .eq("request_id", req.id);
+          .eq("id", pay.id);
       }
 
       await admin.from("service_requests").update({ status: "concluido" }).eq("id", req.id);

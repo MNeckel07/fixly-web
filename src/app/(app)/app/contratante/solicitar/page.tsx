@@ -17,9 +17,22 @@ export default async function SolicitarPage({
   const { profile } = await getProfile();
   if (!profile) redirect("/login");
 
-  // "+ Solicitar" sem modalidade → deixa o contratante escolher express/orçamento
-  if (!modo && !cat) {
-    return <ModalityChooser />;
+  /**
+   * SEM MODALIDADE → A PESSOA ESCOLHE (Fixly 14, pág. 5).
+   *
+   * Antes isto só valia quando também faltava a categoria. A grade de
+   * categorias, a busca "Não encontrou? Descreva" e o "Pedir outro serviço"
+   * mandam `?cat=` sem `modo` — e a página caía no Express, que é a modalidade
+   * de emergência, sem ninguém ter pedido emergência. Agora a escolha aparece
+   * e leva junto o que já foi decidido (categoria, descrição, profissional).
+   */
+  if (modo !== "express" && modo !== "orcamento") {
+    const manter = new URLSearchParams();
+    if (cat) manter.set("cat", cat);
+    if (desc) manter.set("desc", desc);
+    if (prestador) manter.set("prestador", prestador);
+    if (reforma) manter.set("reforma", reforma);
+    return <ModalityChooser manter={manter.toString()} />;
   }
 
   const { data: cats } = await supabase.from("service_categories").select("*").eq("hidden", false).order("name");
@@ -73,6 +86,9 @@ export default async function SolicitarPage({
   // Express. `reforma=1` (links antigos) só filtra o catálogo de obra.
   return (
     <SolicitarFlow
+      // trocar Express → Solicitar serviço pelo link do aviso remonta o fluxo
+      // (sem a chave, o estado do Express sobreviveria à troca de modalidade)
+      key={`${modo}:${prestador ?? ""}`}
       categories={categories}
       preselectSlug={cat ?? null}
       initialDescription={desc ?? ""}

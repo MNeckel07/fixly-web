@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { AlertTriangle, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/Button";
@@ -257,8 +258,14 @@ export function SolicitarFlow({
                 </span>
                 <p className="mt-1 text-xs text-gray-light">
                   O Express é sempre urgente: o profissional sai para o seu endereço assim
-                  que você aceitar a proposta. Se o serviço pode esperar, volte e use{" "}
-                  <b className="text-ink">Solicitar serviço</b>.
+                  que você aceitar a proposta. Se o serviço pode esperar, use{" "}
+                  <Link
+                    href={`/app/contratante/solicitar?modo=orcamento${category ? `&cat=${category.slug}` : ""}${description.trim() ? `&desc=${encodeURIComponent(description.trim())}` : ""}${provider ? `&prestador=${provider.id}` : ""}`}
+                    className="font-bold text-ink underline underline-offset-2 hover:text-primary-dark"
+                  >
+                    Solicitar serviço
+                  </Link>
+                  .
                 </p>
               </div>
             )}

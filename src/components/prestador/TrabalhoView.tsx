@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Car, MapPin, Check, Wrench, MessageSquare, ArrowRight } from "lucide-react";
@@ -10,8 +10,10 @@ import { RouteMap } from "@/components/map/RouteMap";
 import { ConversationThread } from "@/components/chat/ConversationThread";
 import { UnreadBadge } from "@/components/chat/UnreadBadge";
 import { CategoryIcon } from "@/components/ui/icons";
-import { brl, providerNet, ADVANCE_FEE_RATE } from "@/lib/pricing";
+import { brl, providerNet, ADVANCE_FEE_RATE, haversineKm } from "@/lib/pricing";
+import { useEnviarPosicao } from "@/components/map/usePosicaoAoVivo";
 import { cancelJobAsProvider } from "@/app/(app)/app/prestador/actions";
+import { notifyArrived } from "@/app/(app)/app/notify.actions";
 import { ReportButton } from "@/components/ui/ReportButton";
 
 type Job = {
@@ -39,24 +41,29 @@ export function TrabalhoView({
   currentUserId,
   providerLoc,
   defaultAdvancePct = 0,
+  destaque = false,
 }: {
   job: Job | null;
   currentUserId: string;
   providerLoc: { lat: number; lng: number } | null;
   defaultAdvancePct?: number;
+  /**
+   * Contorno no serviço aberto (Fixly 14, pág. 7): com vários serviços na
+   * lista, o cartão de baixo precisa dizer de qual deles ele é.
+   */
+  destaque?: boolean;
 }) {
   const router = useRouter();
   const [status, setStatus] = useState(job?.status ?? "aceito");
   const [declineErr, setDeclineErr] = useState("");
   const [doneAt, setDoneAt] = useState<string | null>(job?.provider_done_at ?? null);
-  const [progress, setProgress] = useState(0);
+  const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [convId, setConvId] = useState<string | null>(null);
   const [showChat, setShowChat] = useState(false);
   const [quoteValue, setQuoteValue] = useState("");
   const [advancePct, setAdvancePct] = useState(Math.min(defaultAdvancePct, 50));
   const [quoteErr, setQuoteErr] = useState("");
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const needsQuote = job?.mode === "orcamento" && !job?.final_price;
   const awaitingPayment = status === "aceito" && !needsQuote;
@@ -95,22 +102,12 @@ export function TrabalhoView({
   const origin = providerLoc ?? { lat: dest.lat + 0.025, lng: dest.lng - 0.02 };
   const price = job?.final_price ?? job?.estimated_price ?? 0;
 
-  useEffect(() => {
-    // fora do Express não há trajeto para animar — o serviço começa na hora
-    if (!express || status !== "a_caminho") return;
-    timer.current = setInterval(() => {
-      setProgress((v) => {
-        if (v >= 1) {
-          if (timer.current) clearInterval(timer.current);
-          return 1;
-        }
-        return Math.min(1, v + 0.02);
-      });
-    }, 160);
-    return () => {
-      if (timer.current) clearInterval(timer.current);
-    };
-  }, [status, express]);
+  // a caminho no Express: o GPS do celular vai para o cliente (0044)
+  const enviarPosicao = useEnviarPosicao(job?.id ?? "", currentUserId, express && status === "a_caminho");
+  function aoGps(p: { lat: number; lng: number }) {
+    setGps(p);
+    enviarPosicao(p).catch(() => {});
+  }
 
   if (!job) {
     return (
@@ -219,11 +216,14 @@ export function TrabalhoView({
     router.refresh();
   }
 
-  const arrived = status === "a_caminho" && progress >= 1;
+  const distanciaKm = gps ? haversineKm(gps, dest) : null;
 
   return (
     <div className="max-w-lg mx-auto space-y-4">
-      <div className="bg-white rounded-2xl border border-black/5 p-5">
+      <div className={`bg-white rounded-2xl p-5 ${destaque ? "border-2 border-primary shadow-[0_8px_28px_-14px_rgba(255,193,7,0.7)]" : "border border-black/5"}`}>
+        {destaque && (
+          <p className="text-[11px] font-bold uppercase tracking-wide text-primary-dark mb-3">Serviço atual</p>
+        )}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-canvas text-ink">
@@ -269,9 +269,10 @@ export function TrabalhoView({
           target={dest}
           targetKind="home"
           origin={origin}
-          progress={progress}
+          mover={gps}
           moverKind="wrench"
           requestGps
+          onGps={aoGps}
           showRoute
           height={280}
         />
@@ -282,7 +283,12 @@ export function TrabalhoView({
         {convId && !showChat && <UnreadBadge conversationId={convId} currentUserId={currentUserId} className="ml-1" />}
       </Button>
       {showChat && convId && (
-        <ConversationThread conversationId={convId} currentUserId={currentUserId} height={360} />
+        <ConversationThread
+          conversationId={convId}
+          currentUserId={currentUserId}
+          height={360}
+          agenda={{ requestId: job.id, souPrestador: true }}
+        />
       )}
 
       {/* Ações por etapa */}
@@ -332,19 +338,22 @@ export function TrabalhoView({
           Agora: ação principal em cima, respiro, e a saída embaixo, separada
           por uma linha, no tom de perigo que o dono pediu.
         */}
-        {express && status === "a_caminho" && !arrived && (
-          <div className="text-center">
-            <p className="text-gray text-sm mb-3">A caminho do cliente...</p>
-            <div className="h-1.5 rounded-full bg-black/10 overflow-hidden mb-4">
-              <div className="h-full bg-primary transition-all" style={{ width: `${Math.round(progress * 100)}%` }} />
-            </div>
-            <Button fullWidth variant="outline" onClick={() => setProgress(1)}>
-              Pular animação
-            </Button>
-          </div>
+        {express && status === "a_caminho" && (
+          <p className="text-center text-gray text-sm mb-3">
+            {distanciaKm != null
+              ? `A caminho — ${distanciaKm < 1 ? `${Math.round(distanciaKm * 1000)} m` : `${distanciaKm.toFixed(1).replace(".", ",")} km`} do cliente. Ele acompanha sua posição no mapa.`
+              : "A caminho do cliente. Permita a localização para ele acompanhar você no mapa."}
+          </p>
         )}
-        {status === "a_caminho" && (!express || arrived) && (
-          <Button fullWidth size="lg" loading={busy} onClick={() => update("em_andamento")}>
+        {status === "a_caminho" && (
+          <Button
+            fullWidth
+            size="lg"
+            loading={busy}
+            // e-mail "o profissional chegou" para o cliente (Fixly 14, pág. 7);
+            // aviso é enfeite — se falhar, o serviço começa do mesmo jeito
+            onClick={() => update("em_andamento", () => notifyArrived(job!.id).catch(() => {}))}
+          >
             <MapPin className="h-5 w-5" /> {express ? "Cheguei — iniciar serviço" : "Iniciar serviço"}
           </Button>
         )}

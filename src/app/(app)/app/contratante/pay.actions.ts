@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient, createAdminClient } from "@/lib/supabase/server";
-import { createEscrowCharge, releaseEscrow, releaseAdvance, refundCharge, fetchChargeStatus, findChargeByReference, isGatewaySandbox } from "@/lib/gateway";
+import { createEscrowCharge, releaseEscrow, releaseAdvance, refundCharge, fetchChargeStatus, findChargeByReference, cancelCharge, isGatewaySandbox } from "@/lib/gateway";
 import { currentCustomerId, saveCard } from "@/app/(app)/app/contratante/cards.actions";
 import { notifySealChanges } from "@/app/(app)/app/notify.actions";
 import { revalidatePath } from "next/cache";
@@ -25,6 +25,55 @@ export interface PayResult {
   /** Carteira (Stripe): o navegador confirma com a digital usando este segredo. */
   clientSecret?: string;
   detail?: string;
+}
+
+/**
+ * Estado da cobrança + o copia-e-cola, quando ainda houver Pix a pagar.
+ *
+ * O código do Pix viaja junto de propósito: é o que permite a tela se
+ * reconstruir depois que o cliente sai e volta (ver `checkPaymentStatus`).
+ */
+export interface PaymentStatusResult {
+  status: "retido" | "pendente" | "recusado" | "desconhecido";
+  pixQrCode?: string;
+  pixQrCodeBase64?: string;
+  pixExpiresAt?: string;
+}
+
+/**
+ * A linha de pagamento QUE VALE para este pedido.
+ *
+ * Desde a 0041 um pedido pode ter várias linhas: tentativas abandonadas ao
+ * trocar de meio de pagamento (`cancelado`) e estornos (`reembolsado`). Todo
+ * lugar que perguntava "qual é o pagamento deste pedido?" usava
+ * `.maybeSingle()`, que com duas linhas devolve ERRO e um `null` silencioso —
+ * e aí a liberação do escrow simplesmente não acontecia, sem aviso nenhum.
+ *
+ * Uma função só, para que a resposta seja a mesma em todos eles.
+ */
+async function pagamentoVigente<T extends string>(
+  admin: ReturnType<typeof createAdminClient>,
+  requestId: string,
+  colunas: T,
+) {
+  const { data, error } = await admin
+    .from("payments")
+    .select(colunas)
+    .eq("request_id", requestId)
+    .not("status", "in", "(reembolsado,cancelado)")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  // sem isto, uma consulta QUEBRADA passa por "este pedido não tem pagamento"
+  // — e o escrow simplesmente não é liberado, sem uma linha dizendo por quê
+  if (error) {
+    console.error("[pagamento] não foi possível ler a cobrança do pedido", {
+      requestId,
+      erro: error.message,
+      dica: "migração 0041 aplicada? o enum payment_status precisa ter 'cancelado'",
+    });
+    throw new Error("Não foi possível consultar o pagamento deste serviço.");
+  }
+  return (data?.[0] ?? null) as any;
 }
 
 /** Dados do cartão tokenizado pelo Checkout Bricks (nunca o número do cartão). */
@@ -71,23 +120,95 @@ export async function processPayment(
   const admin = createAdminClient();
 
   /**
-   * Não cobra duas vezes o mesmo pedido.
+   * Não cobra duas vezes o mesmo pedido — sem trancar quem ainda não pagou.
    *
    * ⚠️ `limit(1)` em vez de `maybeSingle()`: o `maybeSingle` devolve ERRO
    * quando encontra mais de uma linha, e o erro aqui era descartado — duas
    * tentativas de pagamento no mesmo pedido faziam a trava sumir justamente
    * no caso em que ela mais importa. Ordenado por `created_at desc` porque
    * quem manda é a tentativa mais recente.
+   *
+   * 🔴 O BECO SEM SAÍDA (relato do dono, 25/09/2026 — ver migração 0041).
+   *
+   * Esta trava recusava QUALQUER tentativa enquanto existisse linha diferente
+   * de `reembolsado`, inclusive uma `pendente` que ninguém pagou. Junto com o
+   * QR que vivia só no `useState` da aba, o resultado era um pedido morto:
+   * gerou o Pix, saiu da tela, perdeu o código — e não podia gerar outro nem
+   * trocar para cartão ("Este serviço já tem um pagamento em andamento").
+   *
+   * A regra certa distingue PAGO de PENDENTE:
+   *   • pago (`retido`/`liberado`) → nada a fazer, a tela só precisa atualizar;
+   *   • pendente → pergunta ao gateway antes de qualquer coisa (pode ter sido
+   *     pago agora), e só então abandona a cobrança velha para abrir a nova.
    */
   const { data: existentes } = await admin
     .from("payments")
-    .select("id, status, gateway_status")
+    .select("id, status, gateway_status, gateway_id")
     .eq("request_id", requestId)
+    .not("status", "in", "(reembolsado,cancelado)")
     .order("created_at", { ascending: false })
     .limit(1);
   const existing = existentes?.[0];
-  if (existing && existing.status !== "reembolsado" && existing.gateway_status !== "recusado") {
-    return { ok: false, error: "Este serviço já tem um pagamento em andamento." };
+
+  if (existing && existing.gateway_status !== "recusado") {
+    if (existing.status === "retido" || existing.status === "liberado") {
+      // já pago: devolve OK para a tela se atualizar sozinha em vez de
+      // mostrar um erro para quem não fez nada de errado
+      return { ok: true, status: "retido" };
+    }
+
+    /**
+     * Pendente. ANTES de abandonar, pergunta ao gateway — o cliente pode ter
+     * acabado de pagar o Pix em outro aparelho, e abandonar aqui criaria uma
+     * segunda cobrança para um serviço já pago.
+     */
+    const live = existing.gateway_id ? await fetchChargeStatus(existing.gateway_id as string) : null;
+    if (live?.status === "retido") {
+      await admin
+        .from("payments")
+        .update({ status: "retido", gateway_status: "retido" })
+        .eq("id", existing.id);
+      await admin
+        .from("service_requests")
+        .update({ status: "a_caminho" })
+        .eq("id", requestId)
+        .eq("status", "aceito");
+      return { ok: true, status: "retido" };
+    }
+
+    /**
+     * Abandona a cobrança pendente — no gateway também, senão o BR Code velho
+     * continua pagável e vira um segundo caminho de pagamento para o mesmo
+     * serviço. Se o cancelamento falhar, PARA AQUI: é melhor pedir para o
+     * cliente tentar de novo do que deixar dois QRs vivos.
+     */
+    const cancelada = existing.gateway_id ? await cancelCharge(existing.gateway_id as string) : true;
+    if (!cancelada) {
+      return {
+        ok: false,
+        error: "Não conseguimos encerrar a cobrança anterior. Aguarde alguns instantes e tente de novo.",
+      };
+    }
+    const { error: erroCancel } = await admin
+      .from("payments")
+      .update({ status: "cancelado", gateway_status: "cancelado_pelo_cliente" })
+      .eq("id", existing.id);
+    if (erroCancel) {
+      /**
+       * A cobrança já morreu no gateway; se a linha não acompanhar, a trava
+       * acima volta a barrar o cliente para sempre. Erro na cara, não no log.
+       */
+      console.error("[pagamento] cobrança cancelada no gateway e NÃO marcada", {
+        requestId,
+        paymentId: existing.id,
+        erro: erroCancel.message,
+      });
+      return {
+        ok: false,
+        error: "Não foi possível encerrar a cobrança anterior. Avise o suporte.",
+        detail: process.env.NODE_ENV === "production" ? undefined : erroCancel.message,
+      };
+    }
   }
 
   /**
@@ -307,12 +428,8 @@ export async function skipPayment(requestId: string): Promise<{ ok: boolean; err
   const admin = createAdminClient();
 
   // já pago de verdade? não deixa "virar" cortesia depois
-  const { data: pay } = await admin
-    .from("payments")
-    .select("id, status")
-    .eq("request_id", requestId)
-    .maybeSingle();
-  if (pay && pay.status !== "reembolsado") {
+  const pay = await pagamentoVigente(admin, requestId, "id, status");
+  if (pay) {
     return { ok: false, error: "Este serviço já tem um pagamento em andamento." };
   }
 
@@ -414,9 +531,7 @@ async function recuperarPagamentoPerdido(
  * Se o gateway já confirmou, promove o pedido — evita que um webhook perdido
  * deixe o cliente travado com o QR na tela.
  */
-export async function checkPaymentStatus(
-  requestId: string,
-): Promise<{ status: "retido" | "pendente" | "recusado" | "desconhecido" }> {
+export async function checkPaymentStatus(requestId: string): Promise<PaymentStatusResult> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { status: "desconhecido" };
@@ -425,12 +540,38 @@ export async function checkPaymentStatus(
   // `limit(1)` e não `maybeSingle()`: com duas linhas de pagamento no mesmo
   // pedido o `maybeSingle` devolve erro e `pay` vem nulo — a função cairia na
   // recuperação por `external_reference` como se não houvesse pagamento nenhum.
-  const { data: pagamentos } = await admin
+  //
+  // ⚠️ Tentativa ABANDONADA não conta (0041): depois que o cliente troca de
+  // meio de pagamento, a linha velha fica em `cancelado`. Sem este filtro ela
+  // continuaria sendo "a mais recente" e a tela seguiria perguntando ao
+  // gateway por uma cobrança que nós mesmos matamos.
+  const { data: pagamentos, error: erroConsulta } = await admin
     .from("payments")
     .select("id, gateway_id, status, request_id, created_at, service_requests!inner(client_id)")
     .eq("request_id", requestId)
+    .not("status", "in", "(reembolsado,cancelado)")
     .order("created_at", { ascending: false })
     .limit(1);
+
+  /**
+   * ⚠️ CONSULTA QUE FALHA NÃO PODE VIRAR "NÃO EXISTE PAGAMENTO".
+   *
+   * `data` vem `null` tanto quando não há linha quanto quando a consulta deu
+   * erro — e os dois casos levavam ao mesmo lugar: a recuperação por
+   * `external_reference`, como se o pedido nunca tivesse tido cobrança. Foi
+   * assim que o filtro acima, sozinho, derrubou a tela do Pix: enquanto o
+   * valor `'cancelado'` não existir no enum, o Postgres recusa o `not in`
+   * inteiro ("invalid input value for enum payment_status") e TODA consulta
+   * de pagamento volta vazia, em silêncio.
+   */
+  if (erroConsulta) {
+    console.error("[pagamento] consulta de cobrança falhou — a tela não sabe o estado real", {
+      requestId,
+      erro: erroConsulta.message,
+      dica: "migração 0041 aplicada? o enum payment_status precisa ter 'cancelado'",
+    });
+    return { status: "desconhecido" };
+  }
   const pay = pagamentos?.[0];
 
   /**
@@ -460,9 +601,161 @@ export async function checkPaymentStatus(
     await admin.from("payments").update({ status: "retido", gateway_status: "retido" }).eq("id", pay.id);
     await admin.from("service_requests").update({ status: "a_caminho" }).eq("id", requestId);
   } else if (live.status === "recusado") {
-    await admin.from("payments").update({ gateway_status: "recusado" }).eq("id", pay.id);
+    /**
+     * Recusada ou EXPIRADA (o MP responde `cancelled` quando o Pix vence, e
+     * `mapStatus` traz os dois como "recusado"). A linha sai de cena junto:
+     * sem isso a trava de cobrança dupla continuaria valendo para uma
+     * cobrança que não existe mais, e a tela ficaria girando "aguardando o
+     * pagamento" até o cliente desistir.
+     */
+    await admin
+      .from("payments")
+      .update({ status: "cancelado", gateway_status: live.detail || "recusado" })
+      .eq("id", pay.id);
   }
-  return { status: live.status };
+
+  /**
+   * O copia-e-cola volta junto. É ele que reconstrói a tela do Pix para quem
+   * saiu e voltou — antes o código só existia no retorno da criação da
+   * cobrança, e sair da aba o apagava para sempre.
+   */
+  return {
+    status: live.status,
+    pixQrCode: live.pixQrCode,
+    pixQrCodeBase64: live.pixQrCodeBase64,
+    pixExpiresAt: live.pixExpiresAt,
+  };
+}
+
+/**
+ * O cliente desistiu do meio escolhido e quer pagar de outro jeito.
+ *
+ * É o mesmo cuidado do `processPayment`: confere no gateway se a cobrança não
+ * foi paga agora e só então a encerra dos dois lados. Existe como ação própria
+ * porque o caminho natural é a TELA oferecer "trocar forma de pagamento" — sem
+ * ela o cliente tinha de adivinhar que bastava mandar pagar de novo.
+ */
+export async function cancelPendingPayment(
+  requestId: string,
+): Promise<{ ok: boolean; error?: string; paid?: boolean }> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: "Não autenticado" };
+
+  const { data: req } = await supabase
+    .from("service_requests")
+    .select("id, client_id")
+    .eq("id", requestId)
+    .single();
+  if (!req || req.client_id !== user.id) return { ok: false, error: "Pedido inválido" };
+
+  const admin = createAdminClient();
+  const { data: linhas } = await admin
+    .from("payments")
+    .select("id, status, gateway_id")
+    .eq("request_id", requestId)
+    .not("status", "in", "(reembolsado,cancelado)")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const pay = linhas?.[0];
+  if (!pay) return { ok: true };
+  if (pay.status === "retido" || pay.status === "liberado") return { ok: true, paid: true };
+
+  const live = pay.gateway_id ? await fetchChargeStatus(pay.gateway_id as string) : null;
+  if (live?.status === "retido") {
+    await admin.from("payments").update({ status: "retido", gateway_status: "retido" }).eq("id", pay.id);
+    await admin
+      .from("service_requests")
+      .update({ status: "a_caminho" })
+      .eq("id", requestId)
+      .eq("status", "aceito");
+    return { ok: true, paid: true };
+  }
+
+  const cancelada = pay.gateway_id ? await cancelCharge(pay.gateway_id as string) : true;
+  if (!cancelada) {
+    return { ok: false, error: "Não conseguimos encerrar a cobrança. Tente de novo em instantes." };
+  }
+  const { error } = await admin
+    .from("payments")
+    .update({ status: "cancelado", gateway_status: "cancelado_pelo_cliente" })
+    .eq("id", pay.id);
+  if (error) return { ok: false, error: "Não foi possível encerrar a cobrança. Avise o suporte." };
+  return { ok: true };
+}
+
+/**
+ * 🧪 SÓ EM AMBIENTE DE TESTE: confirma o pagamento sem o banco.
+ *
+ * Por que precisa existir: com credencial `TEST-` o Mercado Pago gera um QR
+ * que NENHUM app de banco paga — o Pix de teste só é pago por uma conta de
+ * teste do MP. Sem isto, o fluxo do Fixly não pode ser percorrido até o fim em
+ * casa: trava no "aguardando o pagamento" e ninguém vê o dinheiro entrar na
+ * carteira do prestador, que é justamente o que se quer conferir.
+ *
+ * Faz EXATAMENTE o que o webhook faz quando o dinheiro cai — marca a cobrança
+ * como retida e promove o pedido — para que o que se testa aqui seja o mesmo
+ * caminho que roda em produção, e não um atalho paralelo.
+ *
+ * ⚠️ TRÊS TRAVAS, e as três são no servidor:
+ *   1. só com gateway em sandbox (`TEST-` ou sem credencial). Em produção
+ *      (`APP_USR-`) esta ação recusa — senão seria um botão de "dar serviço
+ *      por pago" sem dinheiro nenhum ter entrado;
+ *   2. só em pedido de conta de TESTE (`profiles.is_test`);
+ *   3. só o dono do pedido.
+ */
+export async function simulateSandboxPayment(
+  requestId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isGatewaySandbox()) {
+    return { ok: false, error: "Indisponível: o gateway está em produção." };
+  }
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: "Não autenticado" };
+
+  const admin = createAdminClient();
+  const { data: req } = await admin
+    .from("service_requests")
+    .select("id, client_id, status, client:profiles!service_requests_client_id_fkey(is_test)")
+    .eq("id", requestId)
+    .single();
+  if (!req || req.client_id !== user.id) return { ok: false, error: "Pedido inválido" };
+
+  const clienteTeste = Array.isArray(req.client)
+    ? (req.client[0] as { is_test?: boolean } | undefined)?.is_test
+    : (req.client as { is_test?: boolean } | null)?.is_test;
+  if (!clienteTeste) {
+    return { ok: false, error: "Disponível apenas em contas de teste." };
+  }
+
+  const { data: linhas } = await admin
+    .from("payments")
+    .select("id, status")
+    .eq("request_id", requestId)
+    .not("status", "in", "(reembolsado,cancelado)")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const pay = linhas?.[0];
+  if (!pay) return { ok: false, error: "Gere a cobrança antes de confirmar." };
+  if (pay.status !== "pendente") return { ok: true };
+
+  await admin
+    .from("payments")
+    .update({ status: "retido", gateway_status: "approved:simulado_sandbox", paid_at: new Date().toISOString() })
+    .eq("id", pay.id);
+
+  const { data: promovido } = await admin
+    .from("service_requests")
+    .update({ status: "a_caminho" })
+    .eq("id", requestId)
+    .eq("status", "aceito")
+    .select("id");
+  if (!promovido || promovido.length === 0) {
+    console.warn("[pagamento/sandbox] confirmado, mas o pedido não estava em 'aceito'", { requestId });
+  }
+  return { ok: true };
 }
 
 /**
@@ -489,11 +782,7 @@ export async function approveAdvance(requestId: string): Promise<{ ok: boolean; 
   // marca no pagamento para o adiantamento APARECER na carteira do prestador
   // (era a reclamação "liberei um adiantamento, mas não apareceu nos ganhos")
   const admin = createAdminClient();
-  const { data: pay } = await admin
-    .from("payments")
-    .select("id, gateway_id, advance_amount, advance_released_at")
-    .eq("request_id", requestId)
-    .maybeSingle();
+  const pay = await pagamentoVigente(admin, requestId, "id, gateway_id, advance_amount, advance_released_at");
   if (pay && !pay.advance_released_at) {
     try {
       if (pay.gateway_id) await releaseAdvance(pay.gateway_id, Number(pay.advance_amount ?? 0));
@@ -514,33 +803,43 @@ export async function approveService(requestId: string): Promise<{ ok: boolean; 
 
   const { data: req } = await supabase
     .from("service_requests")
-    .select("id, client_id")
+    .select("id, client_id, provider_done_at")
     .eq("id", requestId)
     .single();
   if (!req || req.client_id !== user.id) return { ok: false, error: "Pedido inválido" };
+  // Fixly 14: aprovar é conferir o que o profissional disse que terminou —
+  // antes de ele marcar "concluído" não há o que aprovar
+  if (!req.provider_done_at) {
+    return { ok: false, error: "O profissional ainda não marcou o serviço como concluído." };
+  }
 
   const admin = createAdminClient();
-  const { data: pay } = await admin
-    .from("payments")
-    .select("gateway_id, method")
-    .eq("request_id", requestId)
-    .maybeSingle();
+  const pay = await pagamentoVigente(admin, requestId, "id, gateway_id, method, status");
 
   try {
     if (pay?.gateway_id) await releaseEscrow(pay.gateway_id);
   } catch { /* ignora falha de liberacao no mock */ }
 
-  // `available_at` = quando o valor liberado fica sacável (prazo do gateway).
-  // É o que alimenta o "seu pagamento cai dia X" na carteira do prestador.
-  const now = new Date();
-  await admin
-    .from("payments")
-    .update({
-      status: "liberado",
-      released_at: now.toISOString(),
-      available_at: settlementDate((pay?.method as PayMethod) ?? "pix", now).toISOString(),
-    })
-    .eq("request_id", requestId);
+  /**
+   * `available_at` = quando o valor liberado fica sacável (prazo do gateway).
+   * É o que alimenta o "seu pagamento cai dia X" na carteira do prestador.
+   *
+   * ⚠️ Atualiza POR `id`, não por `request_id`: um pedido pode carregar
+   * tentativas abandonadas (0041), e o filtro por pedido marcaria todas elas
+   * como `liberado` — inclusive uma cobrança que nunca foi paga. O prestador
+   * veria em "disponível" um dinheiro que não existe, e o saque sairia dele.
+   */
+  if (pay?.id) {
+    const now = new Date();
+    await admin
+      .from("payments")
+      .update({
+        status: "liberado",
+        released_at: now.toISOString(),
+        available_at: settlementDate((pay?.method as PayMethod) ?? "pix", now).toISOString(),
+      })
+      .eq("id", pay.id);
+  }
   await supabase.from("service_requests").update({ status: "concluido" }).eq("id", requestId);
 
   /**

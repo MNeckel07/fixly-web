@@ -4,6 +4,7 @@ import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { sendEmailBestEffort, serviceNotificationEmailHtml, sealEmailHtml } from "@/lib/email";
 import { brl } from "@/lib/pricing";
 import { siteUrl } from "@/lib/appRole";
+import { avisarEquipe } from "@/lib/staff";
 
 /**
  * AVISOS POR E-MAIL DO SERVIÇO
@@ -408,4 +409,73 @@ export async function notifySealChanges(profileId?: string) {
     });
     await admin.from("seal_events").update({ notified_at: new Date().toISOString() }).eq("id", ev.id);
   }
+}
+
+/**
+ * "O PROFISSIONAL CHEGOU!" (Fixly 14, pág. 7) — o profissional apertou
+ * "Cheguei — iniciar serviço" (ou "Iniciar serviço") e o cliente recebe um
+ * e-mail na hora.
+ *
+ * Quem chama é o próprio profissional, mas nada vem da tela: o pedido é
+ * relido, só vale se quem chamou é o profissional DESIGNADO e o serviço já
+ * está `em_andamento`. Um aviso por serviço (`notification_log`).
+ */
+export async function notifyArrived(requestId: string) {
+  const uid = await me();
+  if (!uid) return;
+  const admin = createAdminClient();
+
+  const { data: req } = await admin
+    .from("service_requests")
+    .select("id, client_id, provider_id, status, urgent, category:service_categories(name)")
+    .eq("id", requestId)
+    .maybeSingle();
+  if (!req || req.provider_id !== uid || req.status !== "em_andamento") return;
+  if (await alreadyNotified(admin, req.client_id, "chegou", req.id)) return;
+
+  const cliente = await contactOf(admin, req.client_id);
+  const prestador = await contactOf(admin, uid);
+  if (!cliente || !prestador) return;
+  const categoria = (Array.isArray(req.category) ? req.category[0] : req.category)?.name ?? "serviço";
+
+  await sendEmailBestEffort({
+    to: cliente.email,
+    subject: `${prestador.name.split(" ")[0]} chegou — Fixly`,
+    html: serviceNotificationEmailHtml({
+      name: cliente.name,
+      title: "O profissional chegou!",
+      lead: `<b>${escapeHtml(prestador.name)}</b> avisou que chegou e começou o serviço de <b>${escapeHtml(categoria)}</b>. Você acompanha tudo pelo Fixly — e o pagamento só é liberado quando você aprovar.`,
+      cta: "Acompanhar o serviço",
+      url: `${APP_URL}/app/contratante/servico/${req.id}`,
+    }),
+  });
+  await logNotification(admin, req.client_id, "chegou", req.id);
+}
+
+/**
+ * Chamado de suporte aberto → avisa a equipe de suporte (Fixly 14, pág. 8).
+ * O chamado nasce no navegador (RPC `create_ticket`); aqui ele é RELIDO e só
+ * vale se quem chamou é o autor, se é recente e se ainda não foi avisado.
+ */
+export async function notifyNewTicket(ticketId: string) {
+  const uid = await me();
+  if (!uid) return;
+  const admin = createAdminClient();
+  const { data: t } = await admin
+    .from("tickets")
+    .select("id, opener_id, number, subject, category, created_at")
+    .eq("id", ticketId)
+    .maybeSingle();
+  if (!t || t.opener_id !== uid) return;
+  if (Date.now() - new Date(t.created_at).getTime() > 10 * 60_000) return;
+  if (await alreadyNotified(admin, uid, "ticket_equipe", t.id)) return;
+  await avisarEquipe({
+    perm: "suporte",
+    subject: `Novo chamado${t.number ? ` #${t.number}` : ""}: ${String(t.subject ?? "").slice(0, 60)}`,
+    title: "Chegou um chamado de suporte",
+    lead: `Assunto: <b>${escapeHtml(String(t.subject ?? ""))}</b> · categoria ${escapeHtml(String(t.category ?? ""))}.`,
+    path: "/admin/suporte",
+    cta: "Abrir suporte",
+  });
+  await logNotification(admin, uid, "ticket_equipe", t.id);
 }

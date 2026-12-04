@@ -6,6 +6,7 @@ import { Hero } from "@/components/site/Hero";
 import { Missao } from "@/components/site/Missao";
 import { Perfis } from "@/components/site/Perfis";
 import { Propostas } from "@/components/site/Propostas";
+import { Vitrine } from "@/components/site/Vitrine";
 import { PERGUNTAS } from "@/lib/faq";
 import { CATEGORIAS, SITE_ORIGIN, links } from "@/lib/site";
 
@@ -28,6 +29,7 @@ import { CATEGORIAS, SITE_ORIGIN, links } from "@/lib/site";
  *   Como funciona "vou ter que pechinchar com cada um?"
  *   Propostas     "e se eu achar caro?"
  *   Perfis        "isso é pra mim ou pra quem presta serviço?"
+ *   Vitrine       "como sei quem vai aparecer? e o meu dinheiro?" (Fixly 14)
  *   Missão        o fecho emocional, antes das últimas dúvidas
  *   FAQ           o resto
  */
@@ -108,6 +110,7 @@ export default function Home() {
         <ComoFunciona />
         <Propostas />
         <Perfis />
+        <Vitrine />
         <Missao />
         <Faq />
       </main>

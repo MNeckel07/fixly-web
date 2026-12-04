@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Briefcase, Zap } from "lucide-react";
 import { CategoryIcon } from "@/components/ui/icons";
 import { brl } from "@/lib/pricing";
+import { UnreadBadge } from "@/components/chat/UnreadBadge";
 
 type Item = {
   id: string;
@@ -23,6 +24,10 @@ type Item = {
    * existir proposta.
    */
   quoted: boolean;
+  /** O cliente aceitou uma proposta deste profissional (`proposals.status = 'aceita'`). */
+  accepted?: boolean;
+  /** Conversa do serviço — para o contador de mensagens na própria linha. */
+  conversationId?: string | null;
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -54,14 +59,30 @@ const STATUS_LABEL: Record<string, string> = {
  */
 function rotuloDoCliente(j: Item): string {
   if (j.providerDone) return "aguardando aprovação";
+  /*
+   * PROPOSTA ACEITA (Fixly 14, pág. 6): *"já aceitei a proposta, dá para
+   * colocar um 'proposta aceita', como ficou nos outros"*. O `accept_proposal`
+   * grava o `final_price` — e a regra de cima lia isso como "proposta
+   * enviada", dizendo ao profissional que a bola estava com o cliente quando
+   * o cliente já tinha decidido. Quem diz se houve aceite é a proposta.
+   */
+  if (j.status === "aceito" && j.accepted) return "proposta aceita · aguardando pagamento";
   if (j.status === "aceito" && j.mode === "orcamento") {
-    return j.quoted ? "proposta enviada" : "aguardando seu orçamento";
+    return j.quoted ? "orçamento enviado" : "aguardando seu orçamento";
   }
   return STATUS_LABEL[j.status] ?? j.status;
 }
 
 /** Alterna entre os serviços em aberto do prestador (Express, orçamento, reforma). */
-export function JobSwitcher({ jobs, currentId }: { jobs: Item[]; currentId: string | null }) {
+export function JobSwitcher({
+  jobs,
+  currentId,
+  currentUserId,
+}: {
+  jobs: Item[];
+  currentId: string | null;
+  currentUserId?: string;
+}) {
   return (
     <div className="max-w-lg mx-auto bg-white rounded-2xl border border-black/5 p-4">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-ink mb-3">
@@ -75,10 +96,17 @@ export function JobSwitcher({ jobs, currentId }: { jobs: Item[]; currentId: stri
             <Link
               key={j.id}
               href={`/app/prestador/trabalho?job=${j.id}`}
-              className={`flex items-center gap-3 rounded-xl border p-3 transition ${
-                active ? "border-primary bg-primary/5" : "border-black/10 hover:bg-black/[0.02]"
+              className={`relative flex items-center gap-3 rounded-xl p-3 transition ${
+                active ? "border-2 border-primary bg-primary/5" : "border border-black/10 hover:bg-black/[0.02]"
               }`}
             >
+              {/* mensagem nova DESTE serviço (Fixly 14, pág. 7): o número do
+                  menu dizia "tem mensagem" sem dizer em qual serviço */}
+              {j.conversationId && currentUserId && (
+                <span className="absolute -top-2 -right-2">
+                  <UnreadBadge conversationId={j.conversationId} currentUserId={currentUserId} />
+                </span>
+              )}
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-canvas text-ink">
                 <CategoryIcon slug={j.categorySlug} className="h-4 w-4" />
               </span>

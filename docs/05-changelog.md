@@ -2,6 +2,31 @@
 
 Ordem cronológica das grandes entregas. Detalhe fino está no `git log`.
 
+## v17 — Rodada *Fixly 14 / 14.2 / 14.3* + *Fixly Calendar* (migrações 0042–0044) — dez/2026
+
+Plano e diagnóstico em `docs/11-rodada-fixly-14.md`. Resumo do que entrou:
+- **Fluxo**: Solicitar sem `modo` pergunta Express ou Orçamento (antes caía no
+  Express); aprovar só depois de o profissional marcar concluído (tela e
+  servidor); "Cheguei" avisa o cliente por e-mail; profissional offline vê os
+  pedidos agendados; aviso de conta de vitrine (`fix_badge`).
+- **Equipe**: e-mail e contador no menu do painel para suporte, denúncias e
+  saques (`lib/staff.ts`, server-only — nunca num arquivo "use server").
+- **Conta**: excluir a própria conta (anonimiza; guarda CPF e histórico).
+- **Profiler**: diretório público `/profissionais` sem login, filtro por
+  cidade/"perto de mim" (raio de atendimento), destaques (8) e vídeo no
+  portfólio, grade 3×3 com "+N", feed `/p/<handle>/fotos`, chip de adiantamento.
+- **Empreiteiros**: logo, vídeo, descrição limitada (600), "Ver minha empresa",
+  link de volta ao perfil do profissional.
+- **Celular (14.3)**: nomes de categoria hifenizados nos cards.
+- **Landing**: textos pedidos, "Para profissionais" leva a `#lados`, Missão
+  troca por limiar (sem meio-termo), seção nova `Vitrine` (Profiler,
+  Empreiteiros, pagamento protegido, Selo).
+- **Fixly Calendar**: "Marcar data" no chat, card com Confirmar/Outra data,
+  vários dias, reagendar/cancelar data, lembretes por e-mail, aba Calendário
+  (Mês/Semana, cores, valor previsto, dia indisponível), Google Agenda + .ics,
+  cláusula nos Termos (v1.3).
+- **Mapa ao vivo**: GPS real do profissional a caminho (0044).
+
 ## v16 — Rodada *Fixly 12* (migração 0037)
 
 Entrega do PDF *Fixly 12* (5 páginas de anotações sobre recortes de tela) mais

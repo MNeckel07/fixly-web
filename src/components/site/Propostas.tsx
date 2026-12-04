@@ -56,7 +56,7 @@ export function Propostas() {
               color: "#565d66",
             }}
           >
-            Cada profissional envia o preço e o prazo dele. Achou caro? Mande uma contraproposta. O
+            Cada profissional envia o preço dele. Achou caro? Mande uma contraproposta. O
             valor só sai da sua conta quando você aceitar, e fica retido até aprovar o serviço.
           </p>
           <Link

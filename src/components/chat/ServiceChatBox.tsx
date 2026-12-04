@@ -164,7 +164,12 @@ export function ServiceChatBox({
       </Button>
       {open && (
         <div className="mt-3">
-          <ConversationThread conversationId={conv.id} currentUserId={currentUserId} height={height} />
+          <ConversationThread
+            conversationId={conv.id}
+            currentUserId={currentUserId}
+            height={height}
+            agenda={{ requestId, souPrestador: currentUserId === providerId }}
+          />
         </div>
       )}
     </div>

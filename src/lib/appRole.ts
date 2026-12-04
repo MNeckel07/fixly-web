@@ -55,7 +55,7 @@ const ADMIN_ONLY = ["/admin"];
  * dinheiro do escrow (0032) e o painel nem recebe credencial de gateway —
  * expor uma segunda porta para ela seria superfície de ataque de graça.
  */
-const SITE_ONLY = ["/app", "/cadastro", "/p/", "/e/", "/api/pagamentos", "/api/carteira", "/api/cron"];
+const SITE_ONLY = ["/app", "/cadastro", "/p/", "/e/", "/profissionais", "/api/pagamentos", "/api/carteira", "/api/cron"];
 
 /**
  * Este caminho pode ser servido por este papel?

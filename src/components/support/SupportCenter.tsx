@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Input, Label, Textarea, Select } from "@/components/ui/Field";
 import { Badge } from "@/components/ui/Badge";
 import { ConversationThread } from "@/components/chat/ConversationThread";
+import { notifyNewTicket } from "@/app/(app)/app/notify.actions";
 
 export type Ticket = {
   id: string;
@@ -46,6 +47,8 @@ export function SupportCenter({ currentUserId, tickets }: { currentUserId: strin
       setBusy(false);
       return;
     }
+    // e-mail para a equipe de suporte — enfeite: o chamado já existe
+    notifyNewTicket(tid as string).catch(() => {});
     // anexo (opcional): sobe no bucket do chat e vira mensagem
     if (file) {
       const { data: tk } = await supabase.from("tickets").select("conversation_id").eq("id", tid).single();

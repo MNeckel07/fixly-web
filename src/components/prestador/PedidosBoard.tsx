@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Inbox } from "lucide-react";
+import { Inbox, Zap, Info } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { brl } from "@/lib/pricing";
 import { RequestCard, type Req } from "@/components/prestador/RequestCard";
@@ -19,6 +19,7 @@ export function PedidosBoard({
   monthLabel,
   defaultAdvancePct = 0,
   busy = false,
+  vitrine = false,
 }: {
   requests: Req[];
   providerId: string;
@@ -30,9 +31,35 @@ export function PedidosBoard({
   monthLabel?: string;
   defaultAdvancePct?: number;
   busy?: boolean;
+  /** Conta de vitrine (`fix_badge`): só recebe pedido de conta de teste. */
+  vitrine?: boolean;
 }) {
+  /**
+   * ONLINE/OFFLINE (Fixly 14, pág. 5): *"deixar os pedidos normais quando tá
+   * offline, menos o express, daí quando está online podem vir os express"*.
+   *
+   * Antes, offline escondia a lista INTEIRA — inclusive orçamento, que não
+   * tem pressa nenhuma — e o interruptor nem era guardado: cada recarga
+   * voltava para online. Agora offline quer dizer "não posso sair agora", que
+   * é exatamente o que o Express exige; o resto continua chegando.
+   * A escolha fica no aparelho (localStorage) e é lida depois da montagem,
+   * para o HTML do servidor e o primeiro render do navegador baterem.
+   */
   const [online, setOnline] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("fixly_prestador_online") === "0") setOnline(false);
+    } catch { /* navegador sem storage: fica online */ }
+  }, []);
+  function alternarOnline() {
+    setOnline((v) => {
+      try { localStorage.setItem("fixly_prestador_online", v ? "0" : "1"); } catch { /* ignora */ }
+      return !v;
+    });
+  }
   const router = useRouter();
+  const expressEscondidos = online ? 0 : requests.filter((r) => r.urgent && !r.direct).length;
+  const visiveis = online ? requests : requests.filter((r) => !r.urgent || r.direct);
 
   /**
    * Pedido novo aparece NA HORA. Sem isto, o prestador só descobria no
@@ -74,7 +101,8 @@ export function PedidosBoard({
             </span>
           ) : (
             <button
-              onClick={() => setOnline((v) => !v)}
+              onClick={alternarOnline}
+              aria-label={online ? "Ficar offline" : "Ficar online"}
               className={`h-8 w-14 rounded-full p-1 transition ${online ? "bg-success" : "bg-white/20"}`}
             >
               <span className={`block h-6 w-6 rounded-full bg-white transition ${online ? "translate-x-6" : ""}`} />
@@ -91,18 +119,31 @@ export function PedidosBoard({
       <div>
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-semibold text-ink">Pedidos disponíveis</h2>
-          <span className="text-sm text-gray-light">{requests.length} esperando você</span>
+          <span className="text-sm text-gray-light">{visiveis.length} esperando você</span>
         </div>
+
+        {vitrine && (
+          <div className="mb-3 flex items-start gap-2 rounded-xl bg-info/10 text-ink px-4 py-3 text-sm">
+            <Info className="h-4 w-4 shrink-0 mt-0.5 text-info" />
+            <span>
+              Esta é uma <b>conta de vitrine</b>: ela só recebe pedidos de contas de teste e
+              pedidos feitos direto pelo seu perfil. Para receber os pedidos dos clientes da
+              região, fale com o suporte.
+            </span>
+          </div>
+        )}
+        {!busy && !online && expressEscondidos > 0 && (
+          <div className="mb-3 flex items-center gap-2 rounded-xl bg-black/[0.04] px-4 py-3 text-sm text-gray">
+            <Zap className="h-4 w-4 shrink-0 text-danger" />
+            {expressEscondidos === 1 ? "1 pedido Express aguarda" : `${expressEscondidos} pedidos Express aguardam`} — fique online para ver.
+          </div>
+        )}
 
         {busy ? (
           <div className="bg-white rounded-2xl border border-black/5 p-10 text-center text-gray">
             Você está <b>ocupado</b> em um serviço. Conclua o atual para pegar novos pedidos.
           </div>
-        ) : !online ? (
-          <div className="bg-white rounded-2xl border border-black/5 p-10 text-center text-gray">
-            Fique <b>online</b> para receber pedidos.
-          </div>
-        ) : requests.length === 0 ? (
+        ) : visiveis.length === 0 ? (
           <div className="bg-white rounded-2xl border border-black/5 p-10 text-center">
             <Inbox className="h-9 w-9 text-gray-light mx-auto mb-2" strokeWidth={1.5} />
             <p className="text-ink font-medium">Nenhum pedido novo no momento</p>
@@ -113,7 +154,7 @@ export function PedidosBoard({
           </div>
         ) : (
           <div className="space-y-3">
-            {requests.map((r) => (
+            {visiveis.map((r) => (
               <RequestCard key={r.id} r={r} defaultAdvancePct={defaultAdvancePct} currentUserId={providerId} />
             ))}
           </div>

@@ -154,7 +154,7 @@ export function Hero() {
               color: "#fff",
             }}
           >
-            Conserte sua casa sem{" "}
+            Conserte sua casa{" "}
             <span
               style={{
                 fontFamily: "var(--font-caveat), cursive",
@@ -168,9 +168,9 @@ export function Hero() {
                 padding: "0 4px",
               }}
             >
-              apostar
+              sabendo
             </span>{" "}
-            em quem vai aparecer.
+            a qualidade do serviço.
           </h1>
 
           <p
@@ -185,7 +185,8 @@ export function Hero() {
             }}
           >
             Eletricista, encanador, pintor e mais. Cada profissional passou por conferência de
-            documentos, e o seu dinheiro só é liberado depois que você aprovar o serviço.
+            documentos e tem seu perfil com as avaliações dos seus serviços. O seu dinheiro só é
+            liberado depois que você aprovar o serviço.
           </p>
 
           <div
@@ -271,7 +272,7 @@ export function Hero() {
               textAlign: "left",
             }}
           >
-            Cadastre-se e receba propostas de profissionais conferidos na sua região.
+            Cadastre-se e receba propostas de profissionais qualificados na sua região.
           </p>
 
           {/* eslint-disable-next-line @next/next/no-img-element */}

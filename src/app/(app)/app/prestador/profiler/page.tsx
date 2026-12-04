@@ -19,8 +19,9 @@ export default async function MeuProfilerPage() {
 
   const { data: items } = await supabase
     .from("portfolio_items")
-    .select("id, image_path, caption")
+    .select("id, image_path, caption, media_type, featured")
     .eq("provider_id", profile.id)
+    .order("featured", { ascending: false })
     .order("created_at", { ascending: false });
 
   // Serviços que ELE cadastrou (multi) — é entre estes que escolhe o do cartão.

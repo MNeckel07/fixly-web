@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 /**
@@ -21,6 +21,11 @@ export function UnreadBadge({
   const supabaseRef = useRef(createClient());
   const supabase = supabaseRef.current;
   const [count, setCount] = useState(0);
+  // ⚠️ canal com nome único POR INSTÂNCIA: a lista de serviços e o cartão do
+  // serviço aberto montam o contador da MESMA conversa. Com nome fixo o
+  // Supabase devolve o mesmo canal já inscrito e lança — derrubando a página
+  // (é a armadilha 21 do doc 03, a mesma do UnreadNavBadge).
+  const instancia = useId();
 
   useEffect(() => {
     let active = true;
@@ -35,14 +40,14 @@ export function UnreadBadge({
     }
     refresh();
     const channel = supabase
-      .channel(`unread:${conversationId}`)
+      .channel(`unread:${conversationId}:${instancia}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `conversation_id=eq.${conversationId}` }, refresh)
       .subscribe();
     return () => {
       active = false;
       supabase.removeChannel(channel);
     };
-  }, [conversationId, currentUserId, supabase]);
+  }, [conversationId, currentUserId, supabase, instancia]);
 
   if (count === 0) return null;
 

@@ -49,7 +49,7 @@ const PASSOS: Passo[] = [
     num: "03",
     desloca: "0px",
     titulo: "As propostas chegam",
-    texto: "Cada um envia preço e prazo. Achou caro? Faça uma contraproposta até fechar.",
+    texto: "Cada um envia o preço dele. Achou caro? Faça uma contraproposta até fechar.",
     paths: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", "M8 9h8", "M8 13h5"],
   },
   {
@@ -135,7 +135,7 @@ export function ComoFunciona() {
               maxWidth: "13ch",
             }}
           >
-            Quatro passos entre o problema e o serviço feito
+            Quatro passos entre o problema e o serviço concluído
           </h2>
           <p
             style={{

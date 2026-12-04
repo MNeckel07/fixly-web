@@ -5,10 +5,10 @@ import { links } from "@/lib/site";
 /**
  * Rodapé — e a única entrada dedicada ao PROFISSIONAL fora dos cartões.
  *
- * O `id="profissionais"` mora aqui porque é para cá que o item "Para
- * profissionais" do menu leva. É de propósito que o menu do topo, feito para o
- * dono de casa, termine apontando para a porta do outro lado em vez de abrir
- * uma segunda navegação competindo com a primeira.
+ * O item "Para profissionais" do menu levava para cá (`#profissionais`) e o
+ * dono reclamou: "tá indo lá pro final" (Fixly 14, pág. 3). Hoje ele leva à
+ * seção "Escolha o que você precisa hoje" (`#lados`), onde está o cartão do
+ * profissional. O id continua aqui para links antigos não quebrarem.
  */
 export function Footer() {
   return (

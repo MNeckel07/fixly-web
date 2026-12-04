@@ -56,7 +56,7 @@ export function Header() {
         <a href="#como-funciona" className="fx-nav-link">
           Como funciona
         </a>
-        <a href="#profissionais" className="fx-nav-link">
+        <a href="#lados" className="fx-nav-link">
           Para profissionais
         </a>
       </nav>

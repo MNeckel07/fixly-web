@@ -21,6 +21,13 @@ import { useEffect, useRef } from "react";
  * instante "Missão dada." ficaria legível por cima da foto do aperto de mãos —
  * a frase errada sobre a cena errada.
  *
+ * FIXLY 14 (pág. 3): "a transição ficou muito grande… dá para parar em lugares
+ * entre as animações, e fica meio estranho". Antes a troca acompanhava a
+ * rolagem ao longo de 16% da travessia — quem parava ali via as duas fotos
+ * meio transparentes. Agora a ROLAGEM só decide QUAL cena vale (com folga
+ * entre 0.44 e 0.52, para não piscar no limite) e a troca em si é uma
+ * transição de ~0,7 s. Não existe mais "meio": ou é a cena A, ou é a B.
+ *
  * ⚠️ O ESTADO INICIAL É O DA CENA A, escrito no próprio JSX (a cena B nasce com
  * `opacity: 0`). Sem isso, quem chega com a seção já na tela veria as duas
  * fotos sobrepostas até o primeiro evento de rolagem.
@@ -41,25 +48,41 @@ export function Missao() {
       el.style.transform = `translateY(${dy.toFixed(1)}px) scale(${escala.toFixed(4)})`;
     };
 
-    const trava = (v: number) => Math.min(1, Math.max(0, v));
+    const transicao = (seletor: string, valor: string) => {
+      const el = sec.querySelector<HTMLElement>(seletor);
+      if (el) el.style.transition = valor;
+    };
+
+    // o texto que SAI vai rápido e sem espera; o que ENTRA espera a foto
+    // trocar — nunca a frase errada sobre a cena errada
+    const SAI = "opacity 220ms ease-out, transform 220ms ease-out";
+    const ENTRA = "opacity 380ms ease-out 420ms, transform 380ms ease-out 420ms";
+    const CENA = "opacity 650ms ease-in-out, transform 900ms ease-out";
+    transicao('[data-cena="a"]', CENA);
+    transicao('[data-cena="b"]', CENA);
+
+    let fase: "a" | "b" | null = null;
+    const aplica = (nova: "a" | "b") => {
+      if (nova === fase) return;
+      fase = nova;
+      const b = nova === "b";
+      transicao('[data-texto="a"]', b ? SAI : ENTRA);
+      transicao('[data-texto="b"]', b ? ENTRA : SAI);
+      grude('[data-cena="a"]', b ? 0 : 1, 0, b ? 1.04 : 1);
+      grude('[data-cena="b"]', b ? 1 : 0, 0, b ? 1 : 1.04);
+      grude('[data-texto="a"]', b ? 0 : 1, b ? -26 : 0, 1);
+      grude('[data-texto="b"]', b ? 1 : 0, b ? 0 : 26, 1);
+    };
 
     const pinta = () => {
       const r = sec.getBoundingClientRect();
       const vh = window.innerHeight;
       // progresso da travessia da seção pela tela: 0 ao entrar, 1 ao sair
       const prog = (vh - r.top) / (vh + r.height || 1);
-      // a troca fica centrada em 0.5 — a primeira cena segura a primeira metade
-      const bruto = trava((prog - 0.42) / 0.16);
-      // smoothstep: entra e sai sem solavanco nas pontas
-      const t = bruto * bruto * (3 - 2 * bruto);
-
-      grude('[data-cena="a"]', 1 - t, 0, 1 + t * 0.04);
-      grude('[data-cena="b"]', t, 0, 1.04 - t * 0.04);
-
-      const oa = 1 - trava(bruto / 0.32);
-      const ob = trava((bruto - 0.68) / 0.32);
-      grude('[data-texto="a"]', oa, (1 - oa) * -26, 1);
-      grude('[data-texto="b"]', ob, (1 - ob) * 26, 1);
+      // folga entre os dois limites: parar bem no meio não fica trocando
+      if (prog >= 0.52) aplica("b");
+      else if (prog <= 0.44) aplica("a");
+      else if (fase === null) aplica("a");
     };
 
     // a rolagem dispara dezenas de vezes por segundo; o desenho acontece uma

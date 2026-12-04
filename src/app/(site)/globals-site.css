@@ -387,6 +387,42 @@ nav[data-nav]::-webkit-scrollbar {
   }
 }
 
+/* ── vitrine (Fixly 14): Profiler, Empreiteiros, segurança ─── */
+[data-vitrine-linha] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(28px, 5vw, 72px);
+  align-items: center;
+}
+[data-vitrine-cartoes] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-top: clamp(24px, 3vw, 36px);
+}
+/* o perfil "indo para baixo, desde a descrição até a avaliação" */
+@keyframes fx-rolar {
+  0%, 14% { transform: translateY(0); }
+  /* desce até a ÚLTIMA linha do perfil: 100% do conteúdo menos a altura da
+     tela do celular (o container da moldura, `container-type: size`) */
+  46%, 60% { transform: translateY(calc(-100% + 100cqh)); }
+  92%, 100% { transform: translateY(0); }
+}
+.fx-rolar {
+  animation: fx-rolar 13s ease-in-out infinite;
+  will-change: transform;
+}
+@media (max-width: 760px) {
+  [data-vitrine-linha],
+  [data-vitrine-cartoes] {
+    grid-template-columns: 1fr;
+  }
+  /* no celular o texto vem sempre antes do aparelho */
+  [data-vitrine-invertida] [data-vitrine-tela] {
+    order: 2;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

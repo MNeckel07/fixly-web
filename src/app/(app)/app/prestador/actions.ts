@@ -72,11 +72,16 @@ export async function cancelJobAsProvider(
   }
 
   // ── 2/3) é dele: depende de ter dinheiro preso ────────────
-  const { data: pay } = await admin
+  // a tentativa QUE VALE: abandonada (0041) ou já estornada não entra na conta
+  // do cancelamento, e `maybeSingle()` com duas linhas devolveria `null`
+  const { data: pagamentos } = await admin
     .from("payments")
     .select("id, status, gateway_id, amount, method")
     .eq("request_id", requestId)
-    .maybeSingle();
+    .not("status", "in", "(reembolsado,cancelado)")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const pay = pagamentos?.[0];
 
   const pago = pay && pay.status === "retido";
 

@@ -1,6 +1,8 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { avisarEquipe } from "@/lib/staff";
+import { brl } from "@/lib/pricing";
 
 export interface Balance {
   liberado: number;
@@ -37,5 +39,19 @@ export async function requestWithdrawal(amount: number): Promise<{ ok: boolean; 
 
   const { error } = await supabase.rpc("request_withdrawal", { p_amount: amount });
   if (error) return { ok: false, error: error.message.replace(/^.*?:\s*/, "") };
+  /**
+   * "O SAQUE NÃO ESTÁ FUNCIONANDO" (Fixly 14, pág. 8). O pedido sempre foi
+   * gravado — o que faltava era alguém SABER dele: o Pix é feito à mão no
+   * painel, e nada avisava a equipe. Agora vai e-mail e o menu mostra o número.
+   */
+  const { data: me } = await supabase.from("profiles").select("full_name").eq("id", user.id).maybeSingle();
+  await avisarEquipe({
+    perm: "vendas",
+    subject: `Saque solicitado: ${brl(amount)}`,
+    title: "Pedido de saque",
+    lead: `<b>${(me?.full_name ?? "Um profissional").replace(/[<>&"]/g, "")}</b> pediu o saque de <b>${brl(amount)}</b>. Faça o Pix para a chave cadastrada e marque como pago no painel.`,
+    path: "/admin/saques",
+    cta: "Abrir saques",
+  });
   return { ok: true };
 }

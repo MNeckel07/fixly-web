@@ -42,10 +42,13 @@ const ITEMS: { href: string; label: string; icon: LucideIcon; perm?: PermKey }[]
 export function AdminShell({
   name,
   permissions = null,
+  contadores = {},
   children,
 }: {
   name: string;
   permissions?: string[] | null;
+  /** número no menu por rota (Fixly 14: denúncias, suporte, saques) */
+  contadores?: Record<string, number>;
   children: React.ReactNode;
 }) {
   const path = usePathname();
@@ -97,8 +100,14 @@ export function AdminShell({
                   active ? "bg-primary text-ink" : "text-white/70 hover:bg-white/10 hover:text-white"
                 }`}
               >
-                <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />
+                <span className="relative shrink-0">
+                  <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
+                  {collapsed && (contadores[it.href] ?? 0) > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 h-2.5 w-2.5 rounded-full bg-danger" />
+                  )}
+                </span>
                 {!collapsed && it.label}
+                {!collapsed && <Contador n={contadores[it.href]} />}
               </Link>
             );
           })}
@@ -140,6 +149,7 @@ export function AdminShell({
                 >
                   <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
                   {it.label}
+                  <Contador n={contadores[it.href]} />
                 </Link>
               );
             })}
@@ -148,5 +158,14 @@ export function AdminShell({
         {children}
       </main>
     </div>
+  );
+}
+
+function Contador({ n }: { n?: number }) {
+  if (!n) return null;
+  return (
+    <span className="ml-auto inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold">
+      {n > 99 ? "99+" : n}
+    </span>
   );
 }

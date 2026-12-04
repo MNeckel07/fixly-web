@@ -12,8 +12,9 @@ const MODES: { href: string; icon: LucideIcon; title: string; desc: string; tone
   { href: "/app/contratante/solicitar?modo=orcamento", icon: HardHat, title: "Solicitar serviço", desc: "Reforma ou orçamento com visita técnica — compare as propostas", tone: "bg-warning/10 text-warning" },
 ];
 
-export function ModalityChooser() {
+export function ModalityChooser({ manter = "" }: { manter?: string }) {
   const router = useRouter();
+  const comExtra = (href: string) => (manter ? `${href}&${manter}` : href);
   return (
     <div className="max-w-xl mx-auto">
       <div className="bg-white rounded-2xl border border-black/5 p-6 animate-fade-up">
@@ -23,7 +24,7 @@ export function ModalityChooser() {
           {MODES.map((m) => (
             <button
               key={m.title}
-              onClick={() => router.push(m.href)}
+              onClick={() => router.push(comExtra(m.href))}
               className="rounded-2xl border border-black/10 bg-white p-5 text-left hover:border-primary hover:shadow-[0_8px_28px_-12px_rgba(31,35,41,0.25)] hover:-translate-y-0.5 transition-all"
             >
               <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${m.tone}`}>

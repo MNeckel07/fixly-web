@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, CheckCheck, Paperclip, Send, FileText, ShieldAlert } from "lucide-react";
+import { Check, CheckCheck, Paperclip, Send, FileText, ShieldAlert, CalendarPlus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { notifyNewMessage } from "@/app/(app)/app/notify.actions";
+import { AgendaCard } from "@/components/agenda/AgendaCard";
+import { AgendaComposer } from "@/components/agenda/AgendaComposer";
 
 export type Message = {
   id: string;
@@ -16,6 +18,8 @@ export type Message = {
   created_at: string;
   delivered_at: string | null;
   read_at: string | null;
+  /** card do Fixly Calendar (0043) */
+  agendamento_id?: string | null;
 };
 
 function fmtTime(iso: string) {
@@ -26,10 +30,13 @@ export function ConversationThread({
   conversationId,
   currentUserId,
   height = 420,
+  agenda,
 }: {
   conversationId: string;
   currentUserId: string;
   height?: number;
+  /** conversa de SERVIÇO: liga o "Marcar data" (só o profissional vê o botão) */
+  agenda?: { requestId: string; souPrestador: boolean };
 }) {
   const supabaseRef = useRef(createClient());
   const supabase = supabaseRef.current;
@@ -39,6 +46,7 @@ export function ConversationThread({
   const [masked, setMasked] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [marcando, setMarcando] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -130,9 +138,17 @@ export function ConversationThread({
         {messages.length === 0 && (
           <p className="text-center text-sm text-gray-light py-8">Nenhuma mensagem ainda. Diga olá.</p>
         )}
-        {messages.map((m) => (
-          <Bubble key={m.id} m={m} mine={m.sender_id === currentUserId} supabase={supabase} />
-        ))}
+        {messages.map((m) =>
+          m.agendamento_id ? (
+            <div key={m.id} className={`flex ${m.sender_id === currentUserId ? "justify-end" : "justify-start"}`}>
+              {/* refreshKey = nº de mensagens: a resposta da outra ponta chega
+                  como mensagem nova e relê todos os cards da conversa */}
+              <AgendaCard agendamentoId={m.agendamento_id} currentUserId={currentUserId} refreshKey={messages.length} />
+            </div>
+          ) : (
+            <Bubble key={m.id} m={m} mine={m.sender_id === currentUserId} supabase={supabase} />
+          ),
+        )}
         <div ref={bottomRef} />
       </div>
       {masked && (
@@ -150,12 +166,30 @@ export function ConversationThread({
         <button onClick={() => fileRef.current?.click()} className="p-2 text-gray hover:text-ink rounded-lg hover:bg-black/[0.04]" title="Anexar">
           <Paperclip className="h-5 w-5" strokeWidth={1.75} />
         </button>
+        {agenda?.souPrestador && (
+          <button
+            onClick={() => setMarcando(true)}
+            className="p-2 text-gray hover:text-ink rounded-lg hover:bg-black/[0.04]"
+            title="Marcar data"
+            aria-label="Marcar data"
+          >
+            <CalendarPlus className="h-5 w-5" strokeWidth={1.75} />
+          </button>
+        )}
         <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()}
           placeholder="Escreva uma mensagem..." className="flex-1 h-11 px-4 rounded-full border border-black/10 outline-none focus:border-primary text-[15px]" />
         <button onClick={send} disabled={sending} className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-ink hover:bg-primary-dark disabled:opacity-50">
           <Send className="h-5 w-5" strokeWidth={1.75} />
         </button>
       </div>
+      {marcando && agenda && (
+        <AgendaComposer
+          requestId={agenda.requestId}
+          conversationId={conversationId}
+          currentUserId={currentUserId}
+          onClose={() => setMarcando(false)}
+        />
+      )}
     </div>
   );
 }

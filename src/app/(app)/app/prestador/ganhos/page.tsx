@@ -6,6 +6,7 @@ import { CategoryIcon } from "@/components/ui/icons";
 import { GanhoItem } from "@/components/prestador/GanhoItem";
 import { Carteira, type Pending, type Withdrawal } from "@/components/prestador/Carteira";
 import { getBalance } from "./actions";
+import { Abas, ABAS_PRESTADOR } from "@/components/agenda/Abas";
 import { brl, providerNet } from "@/lib/pricing";
 import { diaBR, diaDaSemanaBR, semanaAtualBR } from "@/lib/fuso";
 
@@ -73,17 +74,29 @@ export default async function GanhosPage({
   // lista de concluídos — era a reclamação "liberei adiantamento e não apareceu")
   const { data: adv } = await supabase
     .from("service_requests")
-    .select("id, category:service_categories(name), payment:payments(advance_amount, advance_released_at)")
+    .select("id, category:service_categories(name), payment:payments(status, fee, advance_pct, advance_amount, advance_fee, advance_released_at)")
     .eq("provider_id", profile!.id)
     .in("status", ["a_caminho", "em_andamento"]);
   for (const a of adv ?? []) {
-    const pay: any = Array.isArray((a as any).payment) ? (a as any).payment[0] : (a as any).payment;
-    if (!pay?.advance_released_at) continue;
+    // um pedido pode ter tentativas abandonadas (0041): vale a cobrança que
+    // teve o adiantamento liberado
+    const pays: any[] = Array.isArray((a as any).payment) ? (a as any).payment : [(a as any).payment];
+    const pay: any = pays.find((p) => p?.advance_released_at && p?.status !== "cancelado");
+    if (!pay) continue;
     const cat: any = Array.isArray((a as any).category) ? (a as any).category[0] : (a as any).category;
     pending.push({
       id: `adv-${(a as any).id}`,
       categoryName: cat?.name ?? "Serviço",
-      net: Number(pay.advance_amount ?? 0),
+      // o LÍQUIDO da parcela — a mesma conta do `provider_balance` (0042) e do
+      // `paymentBreakdown`: adiantamento − comissão proporcional − taxa
+      net: Math.max(
+        Math.round(
+          (Number(pay.advance_amount ?? 0) -
+            (Number(pay.fee ?? 0) * Number(pay.advance_pct ?? 0)) / 100 -
+            Number(pay.advance_fee ?? 0)) * 100,
+        ) / 100,
+        0,
+      ),
       availableAt: pay.advance_released_at as string,
       isAdvance: true,
     });
@@ -168,6 +181,7 @@ export default async function GanhosPage({
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
+      <Abas itens={ABAS_PRESTADOR} ativa="/app/prestador/ganhos" />
       {msg && <p className={`text-sm rounded-xl px-4 py-3 ${msg.tone}`}>{msg.text}</p>}
 
       <Carteira

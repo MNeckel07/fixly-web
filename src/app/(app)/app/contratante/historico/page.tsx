@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { CategoryIcon } from "@/components/ui/icons";
 import { brl } from "@/lib/pricing";
 import { UnreadBadge } from "@/components/chat/UnreadBadge";
+import { Abas, ABAS_CONTRATANTE } from "@/components/agenda/Abas";
 
 export const dynamic = "force-dynamic";
 
@@ -83,8 +84,8 @@ export default async function HistoricoPage() {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <h1 className="text-2xl font-bold text-ink mb-1">Meus Serviços</h1>
-      <p className="text-gray mb-6">Seus pedidos de serviço</p>
+      <h1 className="text-2xl font-bold text-ink mb-3">Meus Serviços</h1>
+      <Abas itens={ABAS_CONTRATANTE} ativa="/app/contratante/historico" />
 
       {reqs.length === 0 ? (
         <div className="bg-white rounded-2xl border border-black/5 p-10 text-center">
