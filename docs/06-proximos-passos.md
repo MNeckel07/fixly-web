@@ -1,12 +1,19 @@
 # 06 — Próximos passos e instruções para a próxima sessão
 
-# 📍 PONTO DE PARADA — 04/12/2026 (rodada *Fixly 14* + *Calendar* · IMPLEMENTADA, NÃO PUBLICADA)
+# 📍 PONTO DE PARADA — 07/12/2026 (rodada *Fixly 14* + *Calendar* · NO AR em `632f7a3`)
 
-Tudo em `docs/11-rodada-fixly-14.md` (seção "Status"). Build e `tsc` limpos;
-0042, 0043 e 0044 ensaiadas com rollback no banco real, **nenhuma aplicada**.
-Ordem da publicação (só com OK do dono): aplicar 0042 → 0043 → 0044, depois
-commit + push (o push é o deploy). Pendências de DADO que esperam OK: limpar os
-3 pagamentos duplicados do pedido de 10/09 e desligar o `fix_badge` do Arthur.
+Publicada em 04/12/2026: 0042, 0043 e 0044 aplicadas em produção e push logo em
+seguida (deploy do Render em ~3 min, provado no HTML servido). Tudo em
+`docs/11-rodada-fixly-14.md`. **Próxima rodada: *Fixly 15*.**
+
+Pendente:
+- **Dado de produção, esperando OK do dono:** limpar os 3 pagamentos duplicados
+  do pedido de 10/09 e desligar o `fix_badge` do Arthur.
+- **Testar logado:** Marcar data → Confirmar, Calendário, dia indisponível,
+  destaque/vídeo do Profiler, logo do empreiteiro, GPS a caminho, excluir conta
+  (conta descartável) e o primeiro e-mail real de lembrete.
+- **Decisão do dono:** adiantamento liberado em pedido reembolsado.
+- Parcelamento no cartão (hoje 1x), push, Google Agenda pela API.
 
 
 # 📍 PONTO DE PARADA — 01/09/2026 (rodada *Fixly 12* · IMPLEMENTADA, NÃO PUBLICADA)

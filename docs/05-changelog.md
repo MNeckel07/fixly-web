@@ -2,7 +2,7 @@
 
 Ordem cronológica das grandes entregas. Detalhe fino está no `git log`.
 
-## v17 — Rodada *Fixly 14 / 14.2 / 14.3* + *Fixly Calendar* (migrações 0042–0044) — dez/2026
+## v17 — Rodada *Fixly 14 / 14.2 / 14.3* + *Fixly Calendar* (migrações 0042–0044) — no ar em 04/12/2026 (`632f7a3`)
 
 Plano e diagnóstico em `docs/11-rodada-fixly-14.md`. Resumo do que entrou:
 - **Fluxo**: Solicitar sem `modo` pergunta Express ou Orçamento (antes caía no

@@ -121,8 +121,11 @@ vídeo no Profiler; logo do empreiteiro; GPS a caminho (Express); excluir conta
 O cron da 0043 usa o MESMO segredo do Vault da 0032 (`fixly_cron_secret`) e o
 mesmo `CRON_SECRET` do Render. Sem ele a rota responde 503 e nada é enviado.
 
-### Ordem da publicação (aguardando o OK do dono)
-1. `node --env-file=.env.local scripts/apply-migration.mjs 0042_rodada_fixly14.sql` (e 0043, 0044)
-2. commit + push (o push é o deploy do Render)
-3. conferir no HTML servido (`curl` + marcador) e testar as telas acima
-4. com OK separado: limpar os pagamentos duplicados e o `fix_badge` do Arthur
+### Publicação — feita em 04/12/2026
+1. ✅ 0042 → 0043 → 0044 aplicadas em produção (conferido: `pix_key` fora de
+   `profiles`, 5 chaves na privada, 6 tabelas novas, cron agendado).
+2. ✅ commit `632f7a3` + push; o Render publicou em ~3 min.
+3. ✅ HTML servido com o texto novo; `/profissionais` 200; `/api/cron/agenda`
+   sem segredo responde 401.
+4. ⏳ esperando OK separado: limpar os pagamentos duplicados e o `fix_badge` do Arthur.
+5. ⏳ testar as telas logadas listadas acima.
