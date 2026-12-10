@@ -346,7 +346,60 @@ html.modo-app .so-site {
   0%   { opacity: 0; transform: translateY(14px) scale(.96); }
   100% { opacity: 1; transform: none; }
 }
-.app-boas-vindas-marca { animation: app-marca-chega .6s cubic-bezier(.2,.9,.3,1) .1s both; }
+.app-boas-vindas-marca { position: relative; animation: app-marca-chega .6s cubic-bezier(.2,.9,.3,1) .1s both; }
+
+/* Órbita: os serviços da casa entram um a um em volta do logo e giram
+ * devagar (uma volta por minuto). Três camadas porque cada uma tem o seu
+ * transform: LUGAR põe no círculo, EM-PÉ desfaz o giro (o ícone não vira de
+ * cabeça para baixo), CHIP faz a chegada. */
+.app-palco {
+  --raio: min(128px, 33vw);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(var(--raio) * 2 + 48px);
+  height: calc(var(--raio) * 2 + 48px);
+}
+.app-orbita { position: absolute; inset: 0; animation: app-gira 60s linear infinite; }
+.app-orbita::before {
+  content: "";
+  position: absolute;
+  inset: 24px;
+  border-radius: 9999px;
+  border: 1px dashed rgba(255, 255, 255, 0.08);
+}
+.app-orbita-lugar {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  transform: rotate(calc(360deg / var(--n) * var(--i))) translateY(calc(var(--raio) * -1))
+    rotate(calc(-360deg / var(--n) * var(--i)));
+}
+.app-orbita-em-pe { display: block; height: 100%; animation: app-gira 60s linear infinite reverse; }
+.app-orbita-chip {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border-radius: 14px;
+  color: var(--color-primary, #ffc107);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  animation: app-chip-chega .5s cubic-bezier(.2,.9,.3,1.2) both;
+  animation-delay: calc(.35s + var(--i) * .08s);
+}
+@keyframes app-gira { to { transform: rotate(360deg); } }
+@keyframes app-chip-chega {
+  0%   { opacity: 0; transform: scale(.4); }
+  100% { opacity: 1; transform: none; }
+}
+/* texto e botões chegam depois da marca — uma sequência só */
+.app-entra { animation: app-marca-chega .55s cubic-bezier(.2,.9,.3,1) both; }
+.app-entra-2 { animation-delay: .55s; }
+.app-entra-3 { animation-delay: .75s; }
+
 @media (prefers-reduced-motion: reduce) {
-  .app-boas-vindas-marca { animation: none; }
+  .app-boas-vindas-marca, .app-orbita, .app-orbita-em-pe, .app-orbita-chip, .app-entra { animation: none; }
 }

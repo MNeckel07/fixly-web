@@ -88,8 +88,8 @@ export default async function LoginPage({
       {/* Formulário (direita) */}
       <main className="flex-1 flex items-center justify-center p-6 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] bg-canvas">
         <div className="w-full max-w-md">
-          <div className="lg:hidden mb-8">
-            <Logo size={28} variant="dark" />
+          <div className="lg:hidden mb-8 flex justify-center">
+            <Logo size={30} variant="dark" />
           </div>
           {conta === "excluida" && (
             <p className="mb-5 rounded-xl bg-success/10 text-success px-4 py-3 text-sm">
