@@ -5,6 +5,8 @@ import { ProfilerEditor } from "@/components/prestador/ProfilerEditor";
 import { ProfilerTabs } from "@/components/profiler/ProfilerTabs";
 import { providerReputation } from "@/lib/reputation";
 import { walletDisponivel } from "@/lib/wallet";
+import { meusTrofeus } from "@/lib/trofeusServidor";
+import { AtalhoConquistas } from "@/components/trofeus/AtalhoConquistas";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +54,8 @@ export default async function MeuProfilerPage() {
     .order("rating", { ascending: false });
   const providers = (others ?? []).map((p: any) => ({ ...p, category: Array.isArray(p.category) ? p.category[0] : p.category }));
 
+  const { ganhos: trofeus } = await meusTrofeus(supabase);
+
   const { data: follows } = await supabase.from("follows").select("following_id").eq("follower_id", profile.id);
   const followingIds = (follows ?? []).map((f: any) => f.following_id);
 
@@ -72,6 +76,9 @@ export default async function MeuProfilerPage() {
         <div className="max-w-2xl mx-auto mb-4">
           <h1 className="text-2xl font-bold text-ink">Meu Profiler</h1>
           <p className="text-gray">Seu portfólio público — divulgue e leve clientes até você.</p>
+        </div>
+        <div className="max-w-2xl mx-auto mb-4">
+          <AtalhoConquistas ganhos={trofeus.map((t) => t.trofeu_id)} />
         </div>
         <ProfilerEditor
           providerId={profile.id}

@@ -8,6 +8,8 @@ import { QrCard } from "@/components/profiler/QrCard";
 import { FollowButton } from "@/components/profiler/FollowButton";
 import { providerReputation } from "@/lib/reputation";
 import { walletDisponivel } from "@/lib/wallet";
+import { trofeusPublicos } from "@/lib/trofeusServidor";
+import { EstantePublica } from "@/components/trofeus/EstantePublica";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +48,7 @@ export default async function ProfilerPublicPage({ params }: { params: Promise<{
     ? allCats.find((c) => c.id === prov.card_category_id) ?? null
     : null;
   const rep = providerReputation(prov.rating, prov.jobs_done, prov.seal_active);
+  const trofeus = await trofeusPublicos(supabase, prov.id);
   const elite = rep.elite;
   const avatarUrl = prov.avatar_path
     ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/${prov.avatar_path}`
@@ -215,6 +218,8 @@ export default async function ProfilerPublicPage({ params }: { params: Promise<{
             )}
           </div>
         </div>
+
+        <EstantePublica ganhos={trofeus} />
 
         {/* Portfólio */}
         <div>
