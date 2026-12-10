@@ -17,20 +17,30 @@ import { confirmWalletPayment } from "@/app/(app)/app/contratante/pay.actions";
  * funciona é pior do que não ter.
  */
 
-type StripeJs = {
-  paymentRequest(opts: Record<string, unknown>): StripePaymentRequest;
-  elements(): { create(tipo: string, opts: Record<string, unknown>): StripeElement };
-  confirmCardPayment(
-    clientSecret: string,
-    dados: Record<string, unknown>,
-    opts?: Record<string, unknown>,
-  ): Promise<{ error?: { message?: string }; paymentIntent?: { id: string; status: string } }>;
+/**
+ * Só o pedaço do Stripe.js que a gente usa — o **Express Checkout Element**.
+ *
+ * ⚠️ Trocado em 10/12/2026: antes era o `paymentRequestButton`, que o Stripe
+ * DESCONTINUOU e que nunca mostra Apple Pay fora do Safari. No Express
+ * Checkout, com `applePay: "always"`, o Chrome/Edge/Firefox do computador
+ * mostram o botão da Apple e abrem o QR code para pagar pelo iPhone.
+ */
+type StripeElements = {
+  create(tipo: "expressCheckout", opts: Record<string, unknown>): StripeElement;
+  submit(): Promise<{ error?: { message?: string } }>;
 };
-type StripePaymentRequest = {
-  canMakePayment(): Promise<Record<string, boolean> | null>;
+type StripeJs = {
+  elements(opts: Record<string, unknown>): StripeElements;
+  confirmPayment(opts: Record<string, unknown>): Promise<{
+    error?: { message?: string };
+    paymentIntent?: { id: string; status: string };
+  }>;
+};
+type StripeElement = {
+  mount(alvo: HTMLElement): void;
+  destroy(): void;
   on(evento: string, cb: (ev: any) => void): void;
 };
-type StripeElement = { mount(alvo: HTMLElement): void; on(e: string, cb: () => void): void };
 
 declare global {
   interface Window {
@@ -62,17 +72,56 @@ function carregarSdk(): Promise<boolean> {
 /** Qual carteira o botão mostra — a outra (e o Link/cartão do navegador) fica de fora. */
 export type Carteira = Extract<PayMethod, "apple_pay" | "google_pay">;
 
-const SO_ESTA: Record<Carteira, string[]> = {
-  google_pay: ["applePay", "link", "browserCard"],
-  apple_pay: ["googlePay", "link", "browserCard"],
+/** Cada botão mostra SÓ a sua carteira — nada de Link, PayPal etc. */
+const SO_ESTA: Record<Carteira, Record<string, "always" | "never">> = {
+  google_pay: { googlePay: "always", applePay: "never", link: "never", paypal: "never", klarna: "never", amazonPay: "never" },
+  apple_pay: { applePay: "always", googlePay: "never", link: "never", paypal: "never", klarna: "never", amazonPay: "never" },
 };
 
 /**
- * Quais carteiras ESTE aparelho consegue usar — `null` enquanto pergunta.
+ * O Express Checkout avisa quais botões conseguiu mostrar — no `ready`
+ * (`availablePaymentMethods`) e no `availablepaymentmethodschange`
+ * (`paymentMethods`). Quando NENHUM botão cabe ali, o campo simplesmente não
+ * vem (conferido em 10/12/2026: `{elementType:"expressCheckout"}` e mais
+ * nada). Então "sem campo" = indisponível — o contrário deixava um espaço vazio
+ * no lugar do botão.
+ */
+/**
+ * ⚠️ Os dois eventos usam formatos DIFERENTES (conferido no fixly.company):
+ *   ready                         → availablePaymentMethods: { applePay: true }
+ *   availablepaymentmethodschange → paymentMethods: { applePay: { available: true } }
+ * Ler o segundo com `!!valor` dava "sim" até para `{ available: false }`.
+ */
+function listaDoEvento(ev: any): Record<string, boolean> | null {
+  const disp = ev?.availablePaymentMethods ?? ev?.paymentMethods;
+  if (!disp || typeof disp !== "object") return null;
+  const lista: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(disp)) {
+    lista[k] = v && typeof v === "object" ? !!(v as { available?: boolean }).available : !!v;
+  }
+  return lista;
+}
+
+/**
+ * Os dois eventos chegam juntos e um pode vir sem a lista: a primeira lista
+ * que aparecer vale, e um evento sem lista não apaga o que já se sabe.
+ */
+function leitorDeCarteiras(cb: (disp: Record<string, boolean>) => void) {
+  let viu = false;
+  return (ev: any) => {
+    const disp = listaDoEvento(ev);
+    if (disp) { viu = true; return cb(disp); }
+    if (!viu) cb({});
+  };
+}
+
+/**
+ * Quais carteiras ESTE aparelho/navegador consegue usar — `null` enquanto
+ * pergunta. Monta um Express Checkout invisível, só para ler o `ready`.
  *
- * O Apple Pay só existe no Safari/iPhone; o Google Pay, no Chrome com cartão
- * salvo ou no Android. A tela mostra as duas opções sempre, mas desliga a que
- * o aparelho não tem: escolher uma carteira e não ver botão nenhum é pior.
+ * Apple Pay: Safari, iPhone e — via QR code lido pelo iPhone — Chrome, Edge e
+ * Firefox do computador. Google Pay: Chrome, Android e outros com a conta
+ * Google. A tela mostra as duas opções sempre e desliga a que não houver.
  */
 export function useCarteirasDoAparelho(ativo: boolean) {
   const publishable = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
@@ -81,20 +130,42 @@ export function useCarteirasDoAparelho(ativo: boolean) {
   useEffect(() => {
     if (!ativo || !publishable) return;
     let vivo = true;
+    let el: StripeElement | null = null;
+    const caixa = document.createElement("div");
+    caixa.style.cssText = "position:absolute;left:-9999px;top:0;width:320px;height:60px;overflow:hidden";
+    caixa.setAttribute("aria-hidden", "true");
+    document.body.appendChild(caixa);
+
+    const nada = () => vivo && setTem({ apple_pay: false, google_pay: false });
+    const relogio = window.setTimeout(nada, 8000);
+
     carregarSdk().then((ok) => {
       if (!vivo) return;
-      if (!ok || !window.Stripe) return setTem({ apple_pay: false, google_pay: false });
-      const pr = window.Stripe(publishable).paymentRequest({
-        country: "BR",
-        currency: "brl",
-        total: { label: "Fixly", amount: 100 },
-        disableWallets: ["link", "browserCard"],
-      });
-      pr.canMakePayment()
-        .then((r) => vivo && setTem({ apple_pay: !!r?.applePay, google_pay: !!r?.googlePay }))
-        .catch(() => vivo && setTem({ apple_pay: false, google_pay: false }));
+      if (!ok || !window.Stripe) return nada();
+      try {
+        const elements = window.Stripe(publishable).elements({ mode: "payment", amount: 100, currency: "brl" });
+        el = elements.create("expressCheckout", {
+          paymentMethods: { applePay: "always", googlePay: "always", link: "never", paypal: "never", klarna: "never", amazonPay: "never" },
+        });
+        const ler = leitorDeCarteiras((disp) => {
+          window.clearTimeout(relogio);
+          if (vivo) setTem({ apple_pay: !!disp.applePay, google_pay: !!disp.googlePay });
+        });
+        el.on("ready", ler);
+        el.on("availablepaymentmethodschange", ler);
+        el.on("loaderror", nada);
+        el.mount(caixa);
+      } catch {
+        nada();
+      }
     });
-    return () => { vivo = false; };
+
+    return () => {
+      vivo = false;
+      window.clearTimeout(relogio);
+      try { el?.destroy(); } catch { /* já desmontado */ }
+      caixa.remove();
+    };
   }, [ativo, publishable]);
 
   return tem;
@@ -104,7 +175,6 @@ export function WalletPayButton({
   requestId,
   carteira,
   total,
-  descricao,
   criarCobranca,
   onPago,
 }: {
@@ -112,7 +182,8 @@ export function WalletPayButton({
   carteira: Carteira;
   /** Total já com a tarifa da carteira (o mesmo que aparece na tela). */
   total: number;
-  descricao: string;
+  /** Mantido por compatibilidade; o Express Checkout mostra o nome da conta Stripe. */
+  descricao?: string;
   /** Cria a intenção no servidor e devolve o segredo do Stripe. */
   criarCobranca: () => Promise<{ clientSecret?: string; error?: string }>;
   onPago: () => void;
@@ -136,77 +207,80 @@ export function WalletPayButton({
   useEffect(() => {
     if (!publishable || !alvoRef.current) return;
     let vivo = true;
+    let el: StripeElement | null = null;
 
     carregarSdk().then((ok) => {
-      if (!vivo || !ok || !window.Stripe) return setDisponivel(false);
+      if (!vivo || !alvoRef.current) return;
+      if (!ok || !window.Stripe) return setDisponivel(false);
       const stripe = window.Stripe(publishable);
 
-      const pr = stripe.paymentRequest({
-        country: "BR",
-        currency: "brl",
-        total: { label: descricao.slice(0, 60) || "Serviço Fixly", amount: Math.round(total * 100) },
-        requestPayerName: true,
-        requestPayerEmail: true,
-        disableWallets: SO_ESTA[carteira],
-      });
-
-      pr.canMakePayment().then((resultado) => {
-        if (!vivo) return;
-        const pode = carteira === "apple_pay" ? resultado?.applePay : resultado?.googlePay;
-        if (!pode) return setDisponivel(false);
-        setDisponivel(true);
-
-        const botao = stripe.elements().create("paymentRequestButton", {
-          paymentRequest: pr,
-          style: { paymentRequestButton: { type: "default", theme: "dark", height: "48px" } },
-        });
-        if (alvoRef.current) botao.mount(alvoRef.current);
-      });
-
       /**
-       * O evento traz o meio de pagamento já autorizado pelo aparelho. A
-       * ordem importa: criamos a intenção no servidor SÓ agora, quando já há
-       * intenção real de pagar — assim não fica cobrança pendente atoa no
-       * Stripe para quem só abriu a tela.
+       * Intenção "adiada": o valor vai aqui só para a carteira mostrar ao
+       * cliente; a PaymentIntent de verdade nasce no servidor DEPOIS da
+       * digital/Face ID (no `confirm`), com o MESMO valor — o Stripe recusa
+       * se os dois não baterem.
        */
-      pr.on("paymentmethod", async (ev: any) => {
+      const elements = stripe.elements({
+        mode: "payment",
+        amount: Math.round(total * 100),
+        currency: "brl",
+      });
+      el = elements.create("expressCheckout", {
+        paymentMethods: SO_ESTA[carteira],
+        buttonType: { applePay: "plain", googlePay: "pay" },
+        buttonTheme: { applePay: "black", googlePay: "black" },
+        buttonHeight: 48,
+        emailRequired: true,
+      });
+
+      const ler = leitorDeCarteiras((disp) => {
+        if (vivo) setDisponivel(!!(carteira === "apple_pay" ? disp.applePay : disp.googlePay));
+      });
+      el.on("ready", ler);
+      el.on("availablepaymentmethodschange", ler);
+      el.on("loaderror", () => vivo && setDisponivel(false));
+
+      el.on("confirm", async (ev) => {
         setProcessando(true);
         setErro("");
+        const falhou = (msg: string) => {
+          try { ev.paymentFailed?.({ reason: "fail" }); } catch { /* janela já fechada */ }
+          setErro(msg);
+        };
         try {
-          const criada = await acoes.current.criarCobranca();
-          if (!criada.clientSecret) {
-            ev.complete("fail");
-            setErro(criada.error ?? "Não foi possível iniciar o pagamento.");
-            return;
-          }
+          const { error: erroEnvio } = await elements.submit();
+          if (erroEnvio) return falhou(erroEnvio.message ?? "Não foi possível iniciar o pagamento.");
 
-          const { error, paymentIntent } = await stripe.confirmCardPayment(
-            criada.clientSecret,
-            { payment_method: ev.paymentMethod.id },
-            { handleActions: false },
-          );
-          if (error) {
-            ev.complete("fail");
-            setErro(error.message ?? "Pagamento não autorizado.");
-            return;
-          }
-          ev.complete("success");
+          const criada = await acoes.current.criarCobranca();
+          if (!criada.clientSecret) return falhou(criada.error ?? "Não foi possível iniciar o pagamento.");
+
+          const { error, paymentIntent } = await stripe.confirmPayment({
+            elements,
+            clientSecret: criada.clientSecret,
+            confirmParams: { return_url: window.location.href },
+            redirect: "if_required",
+          });
+          if (error || !paymentIntent) return falhou(error?.message ?? "Pagamento não autorizado.");
 
           // o servidor reconfere no Stripe antes de dar o serviço como pago
-          const res = await confirmWalletPayment(requestId, paymentIntent!.id);
+          const res = await confirmWalletPayment(requestId, paymentIntent.id);
           if (!res.ok) return setErro(res.error ?? "Pagamento feito, mas não conseguimos confirmar. Fale com o suporte.");
           acoes.current.onPago();
         } catch (e: any) {
-          try { ev.complete("fail"); } catch { /* o evento pode já ter sido fechado */ }
-          setErro(e?.message ?? "Não foi possível concluir o pagamento.");
+          falhou(e?.message ?? "Não foi possível concluir o pagamento.");
         } finally {
           setProcessando(false);
         }
       });
+
+      el.mount(alvoRef.current);
     });
 
-    return () => { vivo = false; };
-  }, [publishable, total, descricao, requestId, carteira]);
+    return () => {
+      vivo = false;
+      try { el?.destroy(); } catch { /* já desmontado */ }
+    };
+  }, [publishable, total, requestId, carteira]);
 
   if (!publishable || disponivel === false) return null;
 
@@ -228,7 +302,6 @@ export function WalletPayButton({
   );
 }
 
-/* Marcas das carteiras, no seletor de pagamento (o botão final é do Stripe). */
 export function LogoGoogle({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 48 48" className={className} aria-hidden>

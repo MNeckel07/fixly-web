@@ -9,14 +9,14 @@ import type { NextConfig } from "next";
 // componente esconde o botão de propósito. Ficaria parecendo credencial errada.
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://sdk.mercadopago.com https://js.stripe.com",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://sdk.mercadopago.com https://js.stripe.com https://*.js.stripe.com https://applepay.cdn-apple.com https://pay.google.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.supabase.co https://*.stripe.com",
   "font-src 'self' data:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://viacep.com.br https://nominatim.openstreetmap.org https://api.mercadopago.com https://sdk.mercadopago.com https://api.stripe.com https://r.stripe.com",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://viacep.com.br https://nominatim.openstreetmap.org https://api.mercadopago.com https://sdk.mercadopago.com https://api.stripe.com https://r.stripe.com https://merchant-ui-api.stripe.com https://applepay.cdn-apple.com https://pay.google.com https://google.com/pay",
   // O botão das carteiras é um iframe do próprio Stripe (o cartão nunca passa
   // pelo nosso formulário) — e o `hooks.stripe.com` é o 3-D Secure.
-  "frame-src https://*.mercadopago.com https://js.stripe.com https://hooks.stripe.com",
+  "frame-src https://*.mercadopago.com https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://pay.google.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -32,7 +32,7 @@ const securityHeaders = [
   // (Apple Pay/Google Pay) roda lá dentro, e `payment=(self)` sozinho a bloqueia.
   {
     key: "Permissions-Policy",
-    value: 'geolocation=(self), camera=(), microphone=(), payment=(self "https://js.stripe.com")',
+    value: 'geolocation=(self), camera=(), microphone=(), payment=(self "https://js.stripe.com" "https://*.js.stripe.com")',
   },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
   { key: "X-DNS-Prefetch-Control", value: "off" },
