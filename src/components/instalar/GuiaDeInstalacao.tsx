@@ -41,46 +41,7 @@ type PedidoDeInstalacao = Event & {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
-/* ───────────────────────── Passo 1 (fixly.fun) ───────────────────────── */
-
-export function ContinuarNoCelular({ destino, qr }: { destino: string; qr: string }) {
-  const plataforma = usePlataforma();
-  if (plataforma === null) return null;
-
-  if (plataforma === "outro") {
-    return (
-      <section>
-        <Titulo>Abra no celular</Titulo>
-        <p className="mt-3 text-[15px] leading-relaxed text-gray">
-          O app é instalado no celular. Aponte a câmera para o código.
-        </p>
-        <div className="mt-8 rounded-[28px] bg-white p-6 ring-1 ring-black/5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={qr} alt="Código QR do convite" className="mx-auto aspect-square w-full max-w-[280px]" />
-        </div>
-      </section>
-    );
-  }
-
-  return (
-    <section>
-      <Titulo>Convite aceito</Titulo>
-      <p className="mt-3 text-[15px] leading-relaxed text-gray">
-        Falta um passo: abrir o Fixly e colocar o ícone na sua tela de início.
-      </p>
-      <a
-        href={destino}
-        className="mt-8 flex h-14 w-full items-center justify-center rounded-2xl bg-ink text-base font-semibold text-white transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/50"
-      >
-        Continuar
-      </a>
-    </section>
-  );
-}
-
-/* ───────────────────────── Passo 2 (fixly.company) ───────────────────────── */
-
-export function GuiaDeInstalacao() {
+export function GuiaDeInstalacao({ qr }: { qr: string }) {
   const plataforma = usePlataforma();
   const [pedido, setPedido] = useState<PedidoDeInstalacao | null>(null);
   const [instalado, setInstalado] = useState(false);
@@ -141,9 +102,16 @@ export function GuiaDeInstalacao() {
           <PassosAndroid />
         )
       ) : (
-        <p className="mt-8 text-[15px] leading-relaxed text-gray">
-          Abra este link no navegador do celular para instalar o app.
-        </p>
+        <>
+          <Titulo className="mt-8">Abra no celular</Titulo>
+          <p className="mt-3 text-[15px] leading-relaxed text-gray">
+            O app é instalado no celular. Aponte a câmera para o código.
+          </p>
+          <div className="mt-6 rounded-[28px] bg-white p-6 ring-1 ring-black/5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={qr} alt="Código QR do link de instalação" className="mx-auto aspect-square w-full max-w-[260px]" />
+          </div>
+        </>
       )}
     </section>
   );
