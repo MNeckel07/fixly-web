@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Star, MessageSquare, CheckCircle2, Lock, ShieldCheck, BadgeCheck, ExternalLink, Zap, CreditCard, AlertTriangle, Smartphone, Plus } from "lucide-react";
+import { ArrowLeft, Star, MessageSquare, CheckCircle2, Lock, ShieldCheck, BadgeCheck, ExternalLink, Zap, CreditCard, AlertTriangle, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -26,7 +26,7 @@ import { ServiceChatBox } from "@/components/chat/ServiceChatBox";
 import { ReportButton } from "@/components/ui/ReportButton";
 import { EditRequestDialog } from "@/components/contratante/EditRequestDialog";
 import { CancelServiceDialog } from "@/components/contratante/CancelServiceDialog";
-import { WalletPayButton } from "@/components/contratante/WalletPayButton";
+import { WalletPayButton, useCarteirasDoAparelho, LogoGoogle, LogoApple, type Carteira } from "@/components/contratante/WalletPayButton";
 import { Zap as ZapIcon } from "lucide-react";
 import { CardForm } from "@/components/contratante/CardForm";
 import { PixPanel } from "@/components/contratante/PixPanel";
@@ -126,21 +126,24 @@ function avatarUrl(path: string | null | undefined): string | null {
  * mais honesto não oferecer: o tipo `PayMethod` continua aceitando os dois,
  * então nada quebra quando forem implementados.
  */
-const METHODS: { key: PayMethod; label: string; Icon: typeof Zap }[] = [
+type OpcaoPagamento = { key: PayMethod; label: string; Icon: React.ComponentType<{ className?: string }> };
+
+const METHODS: OpcaoPagamento[] = [
   { key: "pix", label: "Pix", Icon: Zap },
   { key: "cartao", label: "Cartão", Icon: CreditCard },
 ];
 
 /**
- * Carteira do celular (Apple Pay / Google Pay). Roda no **Stripe** — o Mercado
- * Pago não oferece esses meios no Brasil. Só entra na lista quando o servidor
- * tem credencial, e o botão em si só aparece se o aparelho tiver carteira.
+ * Google Pay e Apple Pay, cada um com o seu botão. Rodam no **Stripe** — o
+ * Mercado Pago não oferece esses meios no Brasil. Só entram na lista quando o
+ * servidor tem credencial; a que o aparelho não tem aparece desligada.
  */
-const CARTEIRA: { key: PayMethod; label: string; Icon: typeof Zap } = {
-  key: "google_pay",
-  label: "Carteira",
-  Icon: Smartphone,
-};
+const CARTEIRAS: OpcaoPagamento[] = [
+  { key: "google_pay", label: "Google Pay", Icon: LogoGoogle },
+  { key: "apple_pay", label: "Apple Pay", Icon: LogoApple },
+];
+
+const ehCarteira = (m: PayMethod): m is Carteira => m === "google_pay" || m === "apple_pay";
 
 export function ServiceDetail({
   service,
@@ -181,6 +184,7 @@ export function ServiceDetail({
   const [reviewSent, setReviewSent] = useState(!!(service.rating && service.review));
   const [showChat, setShowChat] = useState(false);
   const [method, setMethod] = useState<PayMethod>("pix");
+  const carteiras = useCarteirasDoAparelho(carteirasAtivas);
   const [payErr, setPayErr] = useState("");
   /**
    * O Pix da tela tem duas origens: a cobrança que acabou de ser criada
@@ -777,18 +781,29 @@ export function ServiceDetail({
           <h2 className="font-semibold text-ink mb-1">Pagamento protegido</h2>
           <p className="text-sm text-gray-light mb-4">Você paga agora; o profissional só recebe após sua aprovação.</p>
 
-          <div className={`grid ${carteirasAtivas ? "grid-cols-3" : "grid-cols-2"} gap-2 mb-4`}>
-            {(carteirasAtivas ? [...METHODS, CARTEIRA] : METHODS).map(({ key, label, Icon }) => (
-              <button
-                key={key}
-                onClick={() => setMethod(key)}
-                className={`flex items-center justify-center gap-2 rounded-xl border p-3 text-sm font-medium transition ${
-                  method === key ? "border-primary bg-primary/10 text-ink" : "border-black/10 text-gray"
-                }`}
-              >
-                <Icon className="h-4 w-4" /> {label}
-              </button>
-            ))}
+          <div className={`grid grid-cols-2 ${carteirasAtivas ? "sm:grid-cols-4" : ""} gap-2 mb-4`}>
+            {(carteirasAtivas ? [...METHODS, ...CARTEIRAS] : METHODS).map(({ key, label, Icon }) => {
+              const semNoAparelho = ehCarteira(key) && carteiras !== null && !carteiras[key];
+              return (
+                <button
+                  key={key}
+                  onClick={() => setMethod(key)}
+                  disabled={semNoAparelho}
+                  className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border p-3 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                    method === key ? "border-primary bg-primary/10 text-ink" : "border-black/10 text-gray"
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <Icon className="h-4 w-4" /> {label}
+                  </span>
+                  {semNoAparelho && (
+                    <span className="text-[10px] font-normal text-gray-light">
+                      Indisponível neste aparelho
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
           {(() => {
@@ -845,8 +860,14 @@ export function ServiceDetail({
             </Button>
           ) : method === "cartao" ? (
             <CardForm amount={chargedTotal(service.final_price ?? val, method)} busy={busy} onPay={(card) => pay(card)} />
-          ) : (
+          ) : ehCarteira(method) && carteiras && !carteiras[method] ? (
+            <p className="text-sm text-gray text-center">
+              {method === "apple_pay" ? "Apple Pay" : "Google Pay"} não está disponível neste aparelho.
+            </p>
+          ) : ehCarteira(method) ? (
             <WalletPayButton
+              key={method}
+              carteira={method}
               requestId={service.id}
               total={chargedTotal(service.final_price ?? val, method)}
               descricao={service.category?.name ?? "Serviço Fixly"}
@@ -856,7 +877,7 @@ export function ServiceDetail({
               }}
               onPago={() => router.refresh()}
             />
-          )}
+          ) : null}
 
           {/* SELO FIX — só aparece com selo nos dois lados (o servidor reconfere) */}
           {canSkipPayment && (

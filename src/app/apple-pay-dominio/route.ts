@@ -27,9 +27,13 @@ import { NextResponse } from "next/server";
  * Pay **não exige a conta de desenvolvedor da Apple** (US$ 99/ano). O
  * certificado é do Stripe; esta verificação de domínio é tudo o que falta.
  *
- * ⚠️ O GOOGLE PAY NÃO PRECISA DISTO — basta a chave do Stripe. Enquanto a
- * variável não existir, a rota devolve 404, que é a resposta honesta: o
- * domínio não está verificado.
+ * ⚠️ O GOOGLE PAY NÃO PRECISA DISTO — basta a chave do Stripe.
+ *
+ * DE ONDE VEM O ARQUIVO (10/12/2026): `APPLE_PAY_DOMAIN_ASSOCIATION`, se
+ * existir; senão, o arquivo público do Stripe — é o MESMO para toda conta
+ * Stripe (o painel só oferece o download dele). Sem esta reserva a rota dava
+ * 404, o domínio nunca validava e o Apple Pay sumia da tela sem erro nenhum.
+ * Fica na memória do servidor depois da primeira leitura.
  *
  * ⚠️ SEM CACHE E COMO TEXTO PURO. A Apple lê o corpo byte a byte; um
  * `Content-Type` de JSON, ou uma resposta em cache com o conteúdo antigo,
@@ -37,12 +41,31 @@ import { NextResponse } from "next/server";
  */
 export const dynamic = "force-dynamic";
 
-export function GET() {
-  const conteudo = process.env.APPLE_PAY_DOMAIN_ASSOCIATION;
-  if (!conteudo) {
+const ARQUIVO_STRIPE = "https://stripe.com/files/apple-pay/apple-developer-merchantid-domain-association";
+let doStripe: string | null = null;
+
+async function conteudo(): Promise<string | null> {
+  const env = process.env.APPLE_PAY_DOMAIN_ASSOCIATION?.trim();
+  if (env) return env;
+  if (doStripe) return doStripe;
+  try {
+    const r = await fetch(ARQUIVO_STRIPE, { cache: "no-store" });
+    if (!r.ok) return null;
+    const texto = (await r.text()).trim();
+    if (texto.length < 100) return null;
+    doStripe = texto;
+    return texto;
+  } catch {
+    return null;
+  }
+}
+
+export async function GET() {
+  const texto = await conteudo();
+  if (!texto) {
     return new NextResponse("Not found", { status: 404 });
   }
-  return new NextResponse(conteudo.trim(), {
+  return new NextResponse(texto, {
     status: 200,
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
