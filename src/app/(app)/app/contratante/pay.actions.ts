@@ -1065,7 +1065,8 @@ export async function confirmWalletPayment(
   }
 
   if (pi.mapped !== "retido") return { ok: false, error: "O pagamento ainda não foi confirmado." };
-  if (pi.requestId && pi.requestId !== requestId) {
+  // Toda PaymentIntent do Fixly nasce com `metadata.request_id`; sem ele, não é nossa.
+  if (pi.requestId !== requestId) {
     return { ok: false, error: "Este pagamento é de outro pedido." };
   }
 
@@ -1094,20 +1095,46 @@ export async function confirmWalletPayment(
    */
   const { data: existente } = await admin
     .from("payments")
-    .select("id, status")
+    .select("id, status, request_id")
     .eq("gateway_id", paymentIntentId)
     .maybeSingle();
 
+  if (existente && existente.request_id !== requestId) {
+    return { ok: false, error: "Este pagamento é de outro pedido." };
+  }
+  // já gravado como pago: nada a fazer (idempotente)
+  if (existente && (existente.status === "retido" || existente.status === "liberado")) return { ok: true };
+
+  /**
+   * 🔴 ESTORNO NÃO VOLTA A SER PAGO (revisão de segurança, 10/12/2026).
+   *
+   * Uma PaymentIntent estornada CONTINUA `succeeded` no Stripe, com o mesmo
+   * `amount_received` — status e valor passam. A versão anterior promovia
+   * qualquer linha que não fosse retido/liberado, inclusive `reembolsado`:
+   * o cliente cancelava com estorno, chamava esta ação com o id antigo, a
+   * linha voltava a `retido` e o profissional podia sacar um dinheiro que já
+   * tinha sido devolvido. Só sai de `pendente`, e só com o pedido ainda
+   * esperando pagamento.
+   */
+  if (existente && existente.status !== "pendente") {
+    return { ok: false, error: "Este pagamento não está mais ativo." };
+  }
+  if (req.status !== "aceito") {
+    return { ok: false, error: "Este serviço não está aguardando pagamento." };
+  }
+
   if (existente) {
-    if (existente.status !== "retido" && existente.status !== "liberado") {
-      const { error } = await admin
-        .from("payments")
-        .update({ status: "retido", gateway_status: "retido" })
-        .eq("id", existente.id);
-      if (error) {
-        console.error("[carteira] pago no Stripe e NÃO marcado", { requestId, paymentIntentId, erro: error.message });
-        return { ok: false, error: "Pagamento feito, mas não conseguimos registrar. Fale com o suporte." };
-      }
+    // `.eq("status","pendente")` + conferir a linha devolvida: um update que
+    // casa zero linhas não dá erro nenhum, e o pedido andaria sem pagamento.
+    const { data: promovida, error } = await admin
+      .from("payments")
+      .update({ status: "retido", gateway_status: "retido" })
+      .eq("id", existente.id)
+      .eq("status", "pendente")
+      .select("id");
+    if (error || !promovida?.length) {
+      console.error("[carteira] pago no Stripe e NÃO marcado", { requestId, paymentIntentId, erro: error?.message });
+      return { ok: false, error: "Pagamento feito, mas não conseguimos registrar. Fale com o suporte." };
     }
   } else {
     const { error } = await admin.from("payments").insert({
