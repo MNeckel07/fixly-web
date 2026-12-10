@@ -1069,15 +1069,6 @@ export async function confirmWalletPayment(
     return { ok: false, error: "Este pagamento é de outro pedido." };
   }
 
-  const admin = createAdminClient();
-  // idempotente: se o pagamento já foi gravado, não duplica
-  const { data: existente } = await admin
-    .from("payments")
-    .select("id")
-    .eq("gateway_id", paymentIntentId)
-    .maybeSingle();
-  if (existente) return { ok: true };
-
   // `final_price` JÁ inclui o frete (accept_proposal soma os dois); a comissão
   // incide só sobre o serviço, então os dois precisam entrar separados.
   const freteCarteira = Number(req.travel_fee ?? 0) || 0;
@@ -1090,24 +1081,62 @@ export async function confirmWalletPayment(
     return { ok: false, error: "O valor pago não confere com o do serviço. Fale com o suporte." };
   }
 
-  await admin.from("payments").insert({
-    request_id: requestId,
-    amount: breakdown.amount,
-    fee: breakdown.platformFee,
-    gateway_fee: breakdown.gatewayFee,
-    provider_net: breakdown.providerNet,
-    advance_pct: breakdown.advancePct,
-    advance_amount: breakdown.advanceAmount,
-    advance_fee: breakdown.advanceFee,
-    method: metodo,
-    gateway: "stripe",
-    gateway_id: paymentIntentId,
-    gateway_status: "retido",
-    split_mode: "escrow",
-    status: "retido",
-  });
+  const admin = createAdminClient();
 
-  await supabase.from("service_requests").update({ status: "a_caminho" }).eq("id", requestId);
+  /**
+   * ⚠️ A LINHA JÁ EXISTE — e nasce `pendente`.
+   *
+   * `processPayment` grava a cobrança (com o id da PaymentIntent) ANTES de o
+   * navegador confirmar. A versão anterior via essa linha, achava que era
+   * "já gravado" e devolvia ok sem promovê-la: o Stripe recebia, a tela dizia
+   * pago e o pedido ficava `aceito` com o pagamento `pendente` para sempre
+   * (achado no teste de 10/12/2026). Idempotente continua: retido não regrava.
+   */
+  const { data: existente } = await admin
+    .from("payments")
+    .select("id, status")
+    .eq("gateway_id", paymentIntentId)
+    .maybeSingle();
+
+  if (existente) {
+    if (existente.status !== "retido" && existente.status !== "liberado") {
+      const { error } = await admin
+        .from("payments")
+        .update({ status: "retido", gateway_status: "retido" })
+        .eq("id", existente.id);
+      if (error) {
+        console.error("[carteira] pago no Stripe e NÃO marcado", { requestId, paymentIntentId, erro: error.message });
+        return { ok: false, error: "Pagamento feito, mas não conseguimos registrar. Fale com o suporte." };
+      }
+    }
+  } else {
+    const { error } = await admin.from("payments").insert({
+      request_id: requestId,
+      amount: breakdown.amount,
+      fee: breakdown.platformFee,
+      gateway_fee: breakdown.gatewayFee,
+      provider_net: breakdown.providerNet,
+      advance_pct: breakdown.advancePct,
+      advance_amount: breakdown.advanceAmount,
+      advance_fee: breakdown.advanceFee,
+      method: metodo,
+      gateway: "stripe",
+      gateway_id: paymentIntentId,
+      gateway_status: "retido",
+      split_mode: "escrow",
+      status: "retido",
+    });
+    if (error) {
+      console.error("[carteira] pago no Stripe e NÃO gravado", { requestId, paymentIntentId, erro: error.message });
+      return { ok: false, error: "Pagamento feito, mas não conseguimos registrar. Fale com o suporte." };
+    }
+  }
+
+  await admin
+    .from("service_requests")
+    .update({ status: "a_caminho" })
+    .eq("id", requestId)
+    .eq("status", "aceito");
   revalidatePath(`/app/contratante/servico/${requestId}`);
   return { ok: true };
 }
