@@ -306,12 +306,12 @@ export function EmpreiteiroForm({
 
         <Field label="Link público do perfil (@)">
           <div className="flex items-center rounded-xl border border-black/10 px-3 focus-within:border-primary">
-            <span className="text-gray-light text-sm">fixly.company/e/</span>
+            <span className="text-gray-light text-sm shrink-0">fixly.company/e/</span>
             <input
               value={f.handle}
               onChange={(e) => setF((p) => ({ ...p, handle: e.target.value }))}
               placeholder={slugify(f.company_name) || "minha.empresa"}
-              className="flex-1 py-2.5 px-1 outline-none text-[15px]"
+              className="flex-1 min-w-0 w-full py-2.5 px-1 outline-none text-[15px]"
             />
           </div>
           <p className="text-xs text-gray-light mt-1.5">

@@ -204,12 +204,12 @@ export function ProfilerEditor({
         <div>
           <Label>Nome de usuário (link público)</Label>
           <div className="flex items-center rounded-xl border border-black/10 px-3 focus-within:border-primary">
-            <span className="text-gray-light text-sm">fixly.company/p/</span>
+            <span className="text-gray-light text-sm shrink-0">fixly.company/p/</span>
             <input
               value={f.handle}
               onChange={(e) => setF((p) => ({ ...p, handle: e.target.value }))}
               placeholder="seu.nome"
-              className="flex-1 py-2.5 px-1 outline-none text-[15px]"
+              className="flex-1 min-w-0 w-full py-2.5 px-1 outline-none text-[15px]"
             />
           </div>
         </div>

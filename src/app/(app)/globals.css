@@ -197,6 +197,14 @@ body {
   select,
   textarea {
     font-size: 16px;
+    /*
+     * Campo dentro de linha flex não encolhe abaixo da largura própria — e a
+     * do Safari é maior que a do Chrome. "fixly.company/p/" + campo passava da
+     * tela em iPhone estreito (ou com Zoom de Tela) e o Safari reduzia o zoom
+     * da página inteira: cabeçalho e cartões "encolhidos" com uma faixa vazia
+     * à direita (10/12/2026).
+     */
+    min-width: 0;
   }
 }
 
