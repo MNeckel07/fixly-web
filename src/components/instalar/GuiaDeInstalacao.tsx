@@ -1,15 +1,19 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { AlignLeft, Check, ChevronLeft, Copy, Download, Ellipsis, EllipsisVertical, RotateCw, Share, SquarePlus } from "lucide-react";
+import { Check, Download, EllipsisVertical, Settings } from "lucide-react";
 
 /**
- * Guia de instalação do app (PWA) — o passo que acontece no fixly.company.
+ * Página de DOWNLOAD do app (pedido do dono, 10/12/2026: "não quero atalho,
+ * quero o download do app").
  *
- * iPhone: não existe botão "instalar" que a página possa apertar pelo usuário;
- * o caminho é Compartilhar → Adicionar à Tela de Início. Então a tela MOSTRA
- * esse caminho, com os mesmos ícones que a pessoa vai procurar no Safari.
- * Android: o Chrome entrega o `beforeinstallprompt` e o botão instala de vez.
+ * iPhone: "Baixar o app" baixa o perfil `.mobileconfig` (mesmo processo do app
+ *   do RH DVN — sem conta Apple Developer, sem App Store). Depois: Ajustes ›
+ *   Perfil Baixado › Instalar. Só o Safari instala perfil; em outro navegador
+ *   a tela pede para abrir no Safari.
+ * Android: o Chrome instala o app de verdade (WebAPK, aparece na gaveta de
+ *   apps) pelo `beforeinstallprompt` — só no domínio do app, por isso no
+ *   fixly.fun o botão leva ao fixly.company/instalar.
  */
 
 type Plataforma = "ios" | "android" | "outro";
@@ -29,6 +33,11 @@ function usePlataforma(): Plataforma | null {
   return useSyncExternalStore(nada, lerPlataforma, () => null);
 }
 
+/** Chrome/Firefox/Edge do iPhone não instalam perfil — só o Safari. */
+function foraDoSafari(): boolean {
+  return /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(navigator.userAgent);
+}
+
 function jaInstalado(): boolean {
   return (
     window.matchMedia("(display-mode: standalone)").matches ||
@@ -41,13 +50,14 @@ type PedidoDeInstalacao = Event & {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
-export function GuiaDeInstalacao({ qr }: { qr: string }) {
+export function GuiaDeInstalacao({ qr, androidEm }: { qr: string; androidEm: string | null }) {
   const plataforma = usePlataforma();
   const [pedido, setPedido] = useState<PedidoDeInstalacao | null>(null);
   const [instalado, setInstalado] = useState(false);
+  const [baixou, setBaixou] = useState(false);
 
   useEffect(() => {
-    // aberto pelo ícone da tela de início: o guia já cumpriu o papel
+    // aberto pelo ícone da tela de início: a página já cumpriu o papel
     if (jaInstalado()) {
       window.location.replace("/app");
       return;
@@ -65,7 +75,7 @@ export function GuiaDeInstalacao({ qr }: { qr: string }) {
     };
   }, []);
 
-  async function instalar() {
+  async function instalarAndroid() {
     if (!pedido) return;
     await pedido.prompt();
     const { outcome } = await pedido.userChoice;
@@ -75,45 +85,106 @@ export function GuiaDeInstalacao({ qr }: { qr: string }) {
 
   if (plataforma === null) return null;
 
+  if (plataforma === "outro") {
+    return (
+      <section>
+        <TelaDeInicio />
+        <Titulo className="mt-8">Baixe o app no celular</Titulo>
+        <p className="mt-3 text-[15px] leading-relaxed text-gray">Aponte a câmera do celular para o código.</p>
+        <div className="mt-6 rounded-[28px] bg-white p-6 ring-1 ring-black/5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={qr} alt="Código QR da página de download" className="mx-auto aspect-square w-full max-w-[260px]" />
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section>
       <TelaDeInicio />
+      <Titulo className="mt-8">Baixe o app do Fixly</Titulo>
 
       {instalado ? (
-        <div className="mt-8 flex items-start gap-3 rounded-2xl bg-white p-4 ring-1 ring-black/5">
-          <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-success/15 text-success">
-            <Check className="h-4 w-4" strokeWidth={2.5} />
-          </span>
-          <p className="text-[15px] leading-relaxed text-ink">
-            Pronto. Abra o Fixly pelo ícone na tela de início e entre com a sua conta.
-          </p>
-        </div>
+        <Pronto />
       ) : plataforma === "ios" ? (
-        <PassosIphone />
-      ) : plataforma === "android" ? (
-        pedido ? (
-          <button
-            onClick={instalar}
-            className="mt-8 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-ink text-base font-semibold text-white transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/50"
-          >
-            <Download className="h-5 w-5" /> Instalar o Fixly
-          </button>
-        ) : (
-          <PassosAndroid />
-        )
-      ) : (
-        <>
-          <Titulo className="mt-8">Abra no celular</Titulo>
-          <p className="mt-3 text-[15px] leading-relaxed text-gray">
-            O app é instalado no celular. Aponte a câmera para o código.
+        foraDoSafari() ? (
+          <p className="mt-4 rounded-2xl bg-white p-4 text-[15px] leading-relaxed text-ink ring-1 ring-black/5">
+            Abra esta página no <b className="font-semibold">Safari</b> para baixar o app. Os outros navegadores do
+            iPhone não instalam apps.
           </p>
-          <div className="mt-6 rounded-[28px] bg-white p-6 ring-1 ring-black/5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={qr} alt="Código QR do link de instalação" className="mx-auto aspect-square w-full max-w-[260px]" />
-          </div>
-        </>
+        ) : (
+          <>
+            <BotaoBaixar href="/instalar/perfil" onClick={() => setBaixou(true)} download />
+            <ol className="mt-8">
+              <Passo n={1}>
+                Toque em <b className="font-semibold">Permitir</b> no aviso do iPhone.
+              </Passo>
+              <Passo n={2}>
+                Abra os <b className="font-semibold">Ajustes</b> <Glifo><Settings className="h-3.5 w-3.5" strokeWidth={2.25} /></Glifo>
+                e toque em <b className="font-semibold">Perfil Baixado</b>, logo no topo.
+              </Passo>
+              <Passo n={3}>
+                Toque em <b className="font-semibold">Instalar</b> e digite o código do iPhone. O aviso &ldquo;Não
+                verificado&rdquo; é normal: o app não passa pela App Store.
+              </Passo>
+              <Passo n={4} ultimo>
+                Pronto: o Fixly aparece na tela de início.
+              </Passo>
+            </ol>
+            {baixou && (
+              <p className="mt-6 text-sm leading-relaxed text-gray">
+                Não achou o Perfil Baixado? Em Ajustes › Geral › VPN e Gerenciamento de Dispositivos.
+              </p>
+            )}
+          </>
+        )
+      ) : androidEm ? (
+        <BotaoBaixar href={androidEm} />
+      ) : pedido ? (
+        <BotaoBaixar onClick={instalarAndroid} />
+      ) : (
+        <ol className="mt-6">
+          <Passo n={1}>
+            Toque no menu <Glifo><EllipsisVertical className="h-3.5 w-3.5" strokeWidth={2.25} /></Glifo> do Chrome, no canto de cima.
+          </Passo>
+          <Passo n={2} ultimo>
+            Toque em <b className="font-semibold">Instalar app</b>.
+          </Passo>
+        </ol>
       )}
     </section>
+  );
+}
+
+function BotaoBaixar({ href, onClick, download }: { href?: string; onClick?: () => void; download?: boolean }) {
+  const classe =
+    "mt-6 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-ink text-base font-semibold text-white transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/50";
+  const conteudo = (
+    <>
+      <Download className="h-5 w-5" strokeWidth={2.25} /> Baixar o app
+    </>
+  );
+  return href ? (
+    <a href={href} onClick={onClick} download={download ? "Fixly.mobileconfig" : undefined} className={classe}>
+      {conteudo}
+    </a>
+  ) : (
+    <button onClick={onClick} className={classe}>
+      {conteudo}
+    </button>
+  );
+}
+
+function Pronto() {
+  return (
+    <div className="mt-6 flex items-start gap-3 rounded-2xl bg-white p-4 ring-1 ring-black/5">
+      <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-success/15 text-success">
+        <Check className="h-4 w-4" strokeWidth={2.5} />
+      </span>
+      <p className="text-[15px] leading-relaxed text-ink">
+        Pronto. Abra o Fixly pelo ícone na tela de início e entre com a sua conta.
+      </p>
+    </div>
   );
 }
 
@@ -150,70 +221,6 @@ function TelaDeInicio() {
   );
 }
 
-/**
- * ⚠️ Nada aqui é clicável — e a tela precisa DEIXAR ISSO CLARO (relato do dono,
- * 10/12/2026: "nenhum botão funciona"). A versão anterior desenhava cada passo
- * num cartão com um ícone num quadradinho, que parecia botão. O iPhone não
- * deixa página nenhuma abrir o "Adicionar à Tela de Início" (nem pelo
- * `navigator.share`, cuja folha não traz essa opção): quem faz é a barra do
- * próprio Safari. Por isso a réplica da barra, com o botão certo destacado.
- */
-function PassosIphone() {
-  return (
-    <>
-      <Titulo className="mt-8">Coloque o Fixly na tela de início</Titulo>
-      <p className="mt-2 text-[15px] leading-relaxed text-gray">
-        É feito pelos botões do Safari, na barra lá embaixo da tela.
-      </p>
-
-      <BarraDoSafari />
-
-      <ol className="mt-7">
-        <Passo n={1}>
-          Toque em <Glifo><AlignLeft className="h-3.5 w-3.5" strokeWidth={2.25} /></Glifo> ao lado do endereço. Se
-          aparecer <Glifo><Ellipsis className="h-3.5 w-3.5" strokeWidth={2.25} /></Glifo>, toque nele.
-        </Passo>
-        <Passo n={2}>
-          Toque em <b className="font-semibold">Compartilhar</b> <Glifo><Share className="h-3.5 w-3.5" strokeWidth={2.25} /></Glifo>
-        </Passo>
-        <Passo n={3}>
-          Role a lista e toque em <b className="font-semibold">Adicionar à Tela de Início</b>{" "}
-          <Glifo><SquarePlus className="h-3.5 w-3.5" strokeWidth={2.25} /></Glifo>
-        </Passo>
-        <Passo n={4} ultimo>
-          Deixe <b className="font-semibold">Abrir como App Web</b> ligado e toque em{" "}
-          <b className="font-semibold text-[#0a84ff]">Adicionar</b>.
-        </Passo>
-      </ol>
-    </>
-  );
-}
-
-/** Desenho da barra do Safari (iOS 26) — ilustração, não controle. */
-function BarraDoSafari() {
-  return (
-    <figure className="pointer-events-none mt-5 rounded-[26px] bg-black/[0.04] px-3 pb-3 pt-4">
-      <div aria-hidden className="flex items-center gap-2">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/80 text-gray-light shadow-sm">
-          <ChevronLeft className="h-5 w-5" />
-        </span>
-        <span className="flex h-11 flex-1 items-center gap-3 rounded-full bg-white/80 px-3 text-gray-light shadow-sm">
-          <span className="relative grid h-8 w-8 place-items-center rounded-full bg-primary text-ink">
-            <span className="fixly-alvo absolute inset-0 rounded-full ring-4 ring-primary/40" />
-            <AlignLeft className="relative h-[18px] w-[18px]" strokeWidth={2.25} />
-          </span>
-          <span className="flex-1 text-center text-sm">fixly.company</span>
-          <RotateCw className="h-4 w-4" />
-        </span>
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/80 text-gray-light shadow-sm">
-          <Copy className="h-[18px] w-[18px]" />
-        </span>
-      </div>
-      <figcaption className="mt-3 text-center text-xs text-gray">Desenho da barra do Safari: comece pelo botão destacado.</figcaption>
-    </figure>
-  );
-}
-
 function Glifo({ children }: { children: React.ReactNode }) {
   return (
     <span className="mx-0.5 inline-grid h-6 w-6 place-items-center rounded-md bg-black/[0.06] align-[-6px] text-ink">
@@ -231,23 +238,6 @@ function Passo({ n, ultimo = false, children }: { n: number; ultimo?: boolean; c
       </span>
       <p className="pt-1 text-[16px] leading-relaxed text-ink">{children}</p>
     </li>
-  );
-}
-
-function PassosAndroid() {
-  return (
-    <>
-      <Titulo className="mt-8">Coloque o Fixly na tela de início</Titulo>
-      <ol className="mt-5">
-        <Passo n={1}>
-          Toque no menu <Glifo><EllipsisVertical className="h-3.5 w-3.5" strokeWidth={2.25} /></Glifo> do Chrome, no canto de cima.
-        </Passo>
-        <Passo n={2} ultimo>
-          Toque em <b className="font-semibold">Instalar app</b> ou <b className="font-semibold">Adicionar à tela inicial</b>{" "}
-          <Glifo><Download className="h-3.5 w-3.5" strokeWidth={2.25} /></Glifo>
-        </Passo>
-      </ol>
-    </>
   );
 }
 
