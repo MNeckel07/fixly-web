@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Star, MessageSquare, CheckCircle2, Lock, ShieldCheck, BadgeCheck, ExternalLink, Zap, CreditCard, AlertTriangle, Plus } from "lucide-react";
+import { ArrowLeft, Star, MessageSquare, CheckCircle2, Lock, ShieldCheck, BadgeCheck, ExternalLink, Zap, CreditCard, AlertTriangle, Plus, CalendarPlus, Package } from "lucide-react";
+import { rotuloMaterial } from "@/lib/material";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -23,6 +24,8 @@ import {
 } from "@/app/(app)/app/contratante/pay.actions";
 import { notifyCounter } from "@/app/(app)/app/notify.actions";
 import { ServiceChatBox } from "@/components/chat/ServiceChatBox";
+import { AgendaComposer } from "@/components/agenda/AgendaComposer";
+import { ExpressEtapas } from "@/components/contratante/ExpressEtapas";
 import { ReportButton } from "@/components/ui/ReportButton";
 import { EditRequestDialog } from "@/components/contratante/EditRequestDialog";
 import { CancelServiceDialog } from "@/components/contratante/CancelServiceDialog";
@@ -37,6 +40,9 @@ import { rodadasRestantes, rotuloDaNegociacao } from "@/lib/negotiation";
 type Service = {
   id: string;
   description: string;
+  material?: string | null;
+  cancelled_by?: string | null;
+  cancel_reason?: string | null;
   status: string;
   urgent: boolean;
   address: string | null;
@@ -198,6 +204,9 @@ export function ServiceDetail({
   const pix = trocandoMetodo ? null : (pixLocal ?? pixPendente);
   const [showCancel, setShowCancel] = useState(false);
   const [counterFor, setCounterFor] = useState<string | null>(null);
+  /** profissional com quem o cliente está marcando data (Fixly 15, pág. 5) */
+  const [marcarCom, setMarcarCom] = useState<string | null>(null);
+  const [chatKey, setChatKey] = useState(0);
   const [counterValue, setCounterValue] = useState("");
   const [acceptErr, setAcceptErr] = useState("");
   const [filtro, setFiltro] = useState<FiltroPropostas>("todas");
@@ -456,7 +465,30 @@ export function ServiceDetail({
             <Badge status={service.status} />
           </div>
         </div>
-        <p className="text-sm text-gray bg-canvas rounded-xl px-4 py-3 mt-4">{service.description}</p>
+        {/* Fixly 15, pág. 7: cancelamento "bem explícito" — não só o selo cinza */}
+        {service.status === "cancelado" && (
+          <div className="mt-4 rounded-2xl bg-danger text-white px-5 py-4">
+            <p className="font-bold text-lg flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5" /> Serviço cancelado
+            </p>
+            <p className="text-sm text-white/90 mt-1">
+              {service.cancelled_by === currentUserId
+                ? "Você cancelou este serviço."
+                : service.cancelled_by
+                  ? "O profissional cancelou este serviço."
+                  : "Este serviço foi cancelado."}
+              {service.cancel_reason ? ` Motivo: ${service.cancel_reason}` : ""}
+            </p>
+          </div>
+        )}
+        <p className="text-sm text-gray bg-canvas rounded-xl px-4 py-3 mt-4">
+          {service.description}
+          {rotuloMaterial(service.material) && (
+            <span className="mt-2 flex items-center gap-1 text-[12px] font-semibold text-[#7a5600]">
+              <Package className="h-3.5 w-3.5" /> {rotuloMaterial(service.material)}
+            </span>
+          )}
+        </p>
         {(service.photos ?? []).length > 0 && (
           <div className="flex flex-wrap gap-2 mt-3">
             {(service.photos ?? []).map((ph) => (
@@ -719,7 +751,10 @@ export function ServiceDetail({
                       </div>
                     ) : null}
 
-                    <div className="flex gap-2 mt-3">
+                    {/* Fixly 15, pág. 5: no pedido normal são QUATRO ações —
+                        ver perfil, negociar, aceitar e marcar data. No celular
+                        viram uma grade 2×2 em vez de esmagar numa linha. */}
+                    <div className={`gap-2 mt-3 ${!express ? "grid grid-cols-2 sm:flex" : "flex"}`}>
                       {p.provider?.handle && (
                         <Link href={`/p/${p.provider.handle}`} className="flex-1 inline-flex items-center justify-center gap-1 h-10 rounded-xl border border-black/10 text-ink text-sm font-medium hover:bg-black/[0.03]">
                           Ver perfil <ExternalLink className="h-3.5 w-3.5" />
@@ -728,6 +763,15 @@ export function ServiceDetail({
                       {!p.counter_status && podeContrapor && (
                         <button onClick={() => { setCounterFor(p.id); setCounterValue(""); }} className="flex-1 inline-flex items-center justify-center h-10 rounded-xl border border-black/10 text-ink text-sm font-medium hover:bg-black/[0.03]">
                           Negociar
+                        </button>
+                      )}
+                      {!express && p.provider && (
+                        <button
+                          type="button"
+                          onClick={() => setMarcarCom(p.provider!.id)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 h-10 rounded-xl border border-black/10 text-ink text-sm font-medium hover:bg-black/[0.03]"
+                        >
+                          <CalendarPlus className="h-4 w-4" /> Marcar data
                         </button>
                       )}
                       {/* Com negociação pendente NÃO se fecha o serviço:
@@ -743,9 +787,21 @@ export function ServiceDetail({
                       )}
                     </div>
 
+                    {marcarCom === p.provider?.id && (
+                      <AgendaComposer
+                        requestId={service.id}
+                        conversationId={null}
+                        currentUserId={currentUserId}
+                        providerId={p.provider.id}
+                        onClose={() => setMarcarCom(null)}
+                        onSent={() => setChatKey((k) => k + 1)}
+                      />
+                    )}
+
                     {/* Conversa com este candidato (um pede, o outro aceita) */}
                     {p.provider && (
                       <ServiceChatBox
+                        key={`${p.provider.id}:${chatKey}`}
                         requestId={service.id}
                         providerId={p.provider.id}
                         currentUserId={currentUserId}
@@ -910,6 +966,15 @@ export function ServiceDetail({
       */}
       {express && inProgress && service.status !== "aceito" && (
         <div>
+          <div className="mb-3">
+            <ExpressEtapas
+              status={service.status}
+              acceptedAt={service.accepted_at ?? null}
+              departedAt={service.departed_at ?? null}
+              startedAt={service.started_at ?? null}
+              doneAt={service.provider_done_at}
+            />
+          </div>
           <RouteMap
             target={dest}
             targetKind="home"
@@ -943,7 +1008,7 @@ export function ServiceDetail({
                 conversationId={conversationId}
                 currentUserId={currentUserId}
                 height={380}
-                agenda={{ requestId: service.id, souPrestador: false }}
+                agenda={{ requestId: service.id, souPrestador: false, providerId: service.provider_id ?? undefined }}
               />
             </div>
           )}

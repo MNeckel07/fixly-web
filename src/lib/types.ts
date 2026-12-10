@@ -111,6 +111,7 @@ export interface Proposal {
 export interface SavedCard {
   id: string;
   lastFour: string;
+  firstSix?: string | null;
   brand: string;
   brandName: string;
   expMonth: number;

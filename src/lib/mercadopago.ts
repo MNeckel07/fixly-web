@@ -180,6 +180,8 @@ export async function createMercadoPagoCharge(
 export interface MpSavedCard {
   id: string;
   lastFour: string;
+  /** BIN — é com ele que o MP calcula as parcelas do cartão salvo */
+  firstSix?: string | null;
   brand: string;
   brandName: string;
   expMonth: number;
@@ -191,6 +193,7 @@ function toSavedCard(c: Record<string, any>): MpSavedCard {
   return {
     id: String(c.id),
     lastFour: String(c.last_four_digits ?? "????"),
+    firstSix: c.first_six_digits ? String(c.first_six_digits) : null,
     brand: String(c.payment_method?.id ?? ""),
     brandName: String(c.payment_method?.name ?? c.payment_method?.id ?? "Cartão"),
     expMonth: Number(c.expiration_month ?? 0),

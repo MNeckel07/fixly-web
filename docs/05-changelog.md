@@ -2,6 +2,17 @@
 
 Ordem cronológica das grandes entregas. Detalhe fino está no `git log`.
 
+## v18 — Rodada *Fixly 15* (migração 0045) — pronta em 09/12/2026, NÃO publicada
+
+Detalhe e plano do Stripe em `docs/12-rodada-fixly-15.md`. Resumo: vídeo do portfólio voltou a
+tocar (CSP sem `media-src`) e ganhou capa; parcelamento em até 12x no cartão (MP) + selo na
+landing; sininho de notificações no app; cancelamento avisado em vermelho (app e e-mail); agenda
+com duração, data proposta por qualquer ponta, "Outra data" com dias, conflito de horário e
+cancelado fora do calendário; Trabalho com abas Trabalhos atuais / Propostas enviadas /
+Calendário; Profiler com Comunidade separada, avaliações só leitura e atalhos no topo; busca por
+região no Explorar; "E o material?" no pedido; EXPRESS em Meus Serviços; 4 ações na proposta;
+etapas do Express (Pago → A caminho → Chegou → Pronto); logo das jaquetas corrigido.
+
 ## v17 — Rodada *Fixly 14 / 14.2 / 14.3* + *Fixly Calendar* (migrações 0042–0044) — no ar em 04/12/2026 (`632f7a3`)
 
 Plano e diagnóstico em `docs/11-rodada-fixly-14.md`. Resumo do que entrou:

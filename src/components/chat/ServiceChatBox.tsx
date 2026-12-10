@@ -159,7 +159,7 @@ export function ServiceChatBox({
   return (
     <div className="mt-3">
       <Button variant="outline" fullWidth onClick={() => setOpen((v) => !v)}>
-        <MessageSquare className="h-4 w-4" /> {open ? "Ocultar conversa" : `Conversar com ${otherName.split(" ")[0]}`}
+        <MessageSquare className="h-4 w-4" /> {open ? "Ocultar conversa" : `Conversar com ${/^[a-zà-ú]/.test(otherName) ? otherName : otherName.split(" ")[0]}`}
         {!open && <UnreadBadge conversationId={conv.id} currentUserId={currentUserId} className="ml-1" />}
       </Button>
       {open && (
@@ -168,7 +168,7 @@ export function ServiceChatBox({
             conversationId={conv.id}
             currentUserId={currentUserId}
             height={height}
-            agenda={{ requestId, souPrestador: currentUserId === providerId }}
+            agenda={{ requestId, souPrestador: currentUserId === providerId, providerId }}
           />
         </div>
       )}

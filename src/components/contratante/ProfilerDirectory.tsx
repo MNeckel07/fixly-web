@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search, Star, BadgeCheck, ShieldCheck, MapPin, LocateFixed, Play } from "lucide-react";
 import { CategoryIcon } from "@/components/ui/icons";
 import { FollowButton } from "@/components/profiler/FollowButton";
@@ -22,7 +22,7 @@ type Provider = {
   distanciaKm?: number | null;
 };
 
-export type Miniatura = { path: string; video: boolean };
+export type Miniatura = { path: string; video: boolean; poster?: string | null };
 export type FiltroAtual = { tipo: "todos" } | { tipo: "cidade"; cidade: string } | { tipo: "perto" };
 
 const avatarBase = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/`;
@@ -80,7 +80,7 @@ export function ProfilerDirectory({
       {list.length === 0 ? (
         <p className="text-center text-gray py-10">
           {filtro.tipo === "perto"
-            ? "Nenhum profissional atende o seu endereço ainda. Veja todos ou escolha uma cidade."
+            ? "Nenhum profissional atende essa região ainda. Veja todos ou busque outra cidade."
             : "Nenhum profissional encontrado."}
         </p>
       ) : (
@@ -134,7 +134,7 @@ export function ProfilerDirectory({
                       <span key={f.path} className="relative aspect-square overflow-hidden rounded-lg bg-canvas border border-black/5">
                         {f.video ? (
                           <>
-                            <video src={`${portfolioBase + f.path}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                            <video src={`${portfolioBase + f.path}#t=0.1`} poster={f.poster ? portfolioBase + f.poster : undefined} muted playsInline preload="metadata" className="h-full w-full object-cover" />
                             <span className="absolute inset-0 flex items-center justify-center bg-black/20">
                               <Play className="h-5 w-5 fill-white text-white" />
                             </span>
@@ -209,6 +209,33 @@ function FiltroRegiao({
   const path = usePathname();
   const [buscando, setBuscando] = useState(false);
   const [aviso, setAviso] = useState("");
+  const regiaoDaUrl = useSearchParams().get("regiao");
+  const [regiao, setRegiao] = useState(filtro.tipo === "cidade" ? filtro.cidade : (regiaoDaUrl ?? ""));
+
+  async function buscarRegiao() {
+    const texto = regiao.trim();
+    if (!texto) return ir("");
+    const sa = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const cidade = cidades.find((c) => sa(c) === sa(texto));
+    if (cidade) return ir(`cidade=${encodeURIComponent(cidade)}`);
+    setBuscando(true);
+    try {
+      const r = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(texto)}`,
+        { headers: { "Accept-Language": "pt-BR" } },
+      );
+      const [lugar] = (await r.json()) as { lat: string; lon: string }[];
+      if (!lugar) {
+        setAviso(`Não encontramos "${texto}". Tente o nome da cidade ou do bairro.`);
+        return;
+      }
+      ir(`perto=${Number(lugar.lat).toFixed(3)},${Number(lugar.lon).toFixed(3)}&regiao=${encodeURIComponent(texto)}`);
+    } catch {
+      setAviso("Não foi possível buscar agora. Tente de novo.");
+    } finally {
+      setBuscando(false);
+    }
+  }
 
   function ir(qs: string) {
     setAviso("");
@@ -250,28 +277,46 @@ function FiltroRegiao({
         <button type="button" onClick={() => ir("")} className={chip(filtro.tipo === "todos")}>
           Todos
         </button>
-        <button type="button" onClick={pertoDeMim} className={chip(filtro.tipo === "perto")} disabled={buscando}>
+        <button type="button" onClick={pertoDeMim} className={chip(filtro.tipo === "perto" && !regiaoDaUrl)} disabled={buscando}>
           <LocateFixed className="h-4 w-4" /> {buscando ? "Localizando..." : "Perto de mim"}
         </button>
-        {cidades.length > 0 && (
-          <label className={`${chip(filtro.tipo === "cidade")} relative pr-2`}>
-            <MapPin className="h-4 w-4" />
-            <select
-              value={filtro.tipo === "cidade" ? filtro.cidade : ""}
-              onChange={(e) => ir(e.target.value ? `cidade=${encodeURIComponent(e.target.value)}` : "")}
-              className="bg-transparent outline-none cursor-pointer appearance-none pr-1"
-              aria-label="Filtrar por cidade"
-            >
-              <option value="">Cidade</option>
-              {cidades.map((c) => (
-                <option key={c} value={c} className="text-ink">
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
       </div>
+      {/* Fixly 15, pág. 3: "uma barra de pesquisa pra gente conseguir pesquisar
+          as regiões". Cidade com profissional cadastrado filtra pela cidade;
+          qualquer outro lugar (bairro, cidade vizinha) é localizado no mapa e
+          vira "quem atende ali" — o mesmo filtro do "Perto de mim". */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          buscarRegiao();
+        }}
+        className="mt-2 flex gap-2"
+        role="search"
+      >
+        <div className="relative flex-1">
+          <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-light" />
+          <input
+            value={regiao}
+            onChange={(e) => setRegiao(e.target.value)}
+            list="fixly-cidades"
+            placeholder="Buscar cidade ou bairro"
+            aria-label="Buscar região"
+            className="w-full h-10 pl-9 pr-3 rounded-xl border border-black/10 bg-white text-sm outline-none focus:border-primary"
+          />
+          <datalist id="fixly-cidades">
+            {cidades.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        </div>
+        <button
+          type="submit"
+          disabled={buscando || !regiao.trim()}
+          className="h-10 px-4 rounded-xl bg-primary text-ink text-sm font-semibold disabled:opacity-50"
+        >
+          {buscando ? "Buscando..." : "Buscar"}
+        </button>
+      </form>
       {aviso && <p className="text-xs text-danger mt-1.5">{aviso}</p>}
     </div>
   );

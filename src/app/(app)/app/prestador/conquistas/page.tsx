@@ -16,7 +16,7 @@ export default async function ConquistasPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href="/app/prestador/profiler" className="mb-3 inline-flex items-center gap-1.5 text-sm text-gray hover:text-ink">
+      <Link href="/app/prestador/profiler" className="so-site mb-3 inline-flex items-center gap-1.5 text-sm text-gray hover:text-ink">
         <ArrowLeft className="h-4 w-4" /> Profiler
       </Link>
       <h1 className="mb-5 text-2xl font-bold text-ink">Conquistas</h1>

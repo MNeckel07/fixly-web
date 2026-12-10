@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 import { appRole, pathAllowed } from "@/lib/appRole";
+import { COOKIE_MODO_APP, MODO_APP_MAX_AGE } from "@/lib/modoApp";
 
 // Next.js 16: o antigo "middleware" agora se chama "proxy" (runtime nodejs).
 export async function proxy(request: NextRequest) {
@@ -21,7 +22,24 @@ export async function proxy(request: NextRequest) {
     return new NextResponse(null, { status: 404 });
   }
 
-  return await updateSession(request);
+  // MODO APP (ver lib/modoApp.ts). Dentro do app, a raiz não é a vitrine do
+  // site: o logo/atalho que leve a "/" volta para a entrada do app.
+  const pediuApp = role === "site" && request.nextUrl.searchParams.get("origem") === "app";
+  const emApp = role === "site" && (pediuApp || request.cookies.get(COOKIE_MODO_APP)?.value === "1");
+  if (emApp && pathname === "/") {
+    return NextResponse.redirect(new URL("/app", request.url));
+  }
+
+  const response = await updateSession(request);
+  if (pediuApp) {
+    response.cookies.set(COOKIE_MODO_APP, "1", {
+      path: "/",
+      maxAge: MODO_APP_MAX_AGE,
+      sameSite: "lax",
+      secure: request.nextUrl.protocol === "https:",
+    });
+  }
+  return response;
 }
 
 export const config = {

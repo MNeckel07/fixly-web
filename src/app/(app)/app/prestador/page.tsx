@@ -28,7 +28,7 @@ export default async function PrestadorHome() {
   const { data: open } = await supabase
     .from("service_requests")
     .select(
-      "id, client_id, description, urgent, address, estimated_price, estimated_min, estimated_max, status, lat, lng, photos, category_id, target_provider_id, created_at, category:service_categories(name, slug), client:profiles!service_requests_client_id_fkey(full_name, city, fix_badge)",
+      "id, client_id, description, material, urgent, address, estimated_price, estimated_min, estimated_max, status, lat, lng, photos, category_id, target_provider_id, created_at, category:service_categories(name, slug), client:profiles!service_requests_client_id_fkey(full_name, city, fix_badge)",
     )
     .in("status", ["buscando", "proposta_enviada"])
     .order("created_at", { ascending: false })
@@ -201,6 +201,7 @@ export default async function PrestadorHome() {
       return {
         id: r.id,
         description: r.description,
+        material: r.material ?? null,
         urgent: r.urgent,
         // região aproximada (o endereço exato só depois do aceite)
         area: r.address || cliente?.city || null,

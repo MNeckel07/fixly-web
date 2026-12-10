@@ -12,6 +12,10 @@ const csp = [
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://sdk.mercadopago.com https://js.stripe.com https://*.js.stripe.com https://applepay.cdn-apple.com https://pay.google.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.supabase.co https://*.stripe.com",
+  // VÍDEO do portfólio/empresa vem do Storage do Supabase. Sem esta linha o
+  // `<video>` cai no `default-src 'self'` e o navegador o barra CALADO: o
+  // player aparece preto, em 0:00, e parece arquivo corrompido (Fixly 15, pág. 1).
+  "media-src 'self' blob: https://*.supabase.co",
   "font-src 'self' data:",
   "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://viacep.com.br https://nominatim.openstreetmap.org https://api.mercadopago.com https://sdk.mercadopago.com https://api.stripe.com https://r.stripe.com https://merchant-ui-api.stripe.com https://applepay.cdn-apple.com https://pay.google.com https://google.com/pay",
   // O botão das carteiras é um iframe do próprio Stripe (o cartão nunca passa

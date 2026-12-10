@@ -6,7 +6,6 @@ import { CategoryIcon } from "@/components/ui/icons";
 import { GanhoItem } from "@/components/prestador/GanhoItem";
 import { Carteira, type Pending, type Withdrawal } from "@/components/prestador/Carteira";
 import { getBalance } from "./actions";
-import { Abas, ABAS_PRESTADOR } from "@/components/agenda/Abas";
 import { brl, providerNet } from "@/lib/pricing";
 import { diaBR, diaDaSemanaBR, semanaAtualBR } from "@/lib/fuso";
 
@@ -181,7 +180,6 @@ export default async function GanhosPage({
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      <Abas itens={ABAS_PRESTADOR} ativa="/app/prestador/ganhos" />
       {msg && <p className={`text-sm rounded-xl px-4 py-3 ${msg.tone}`}>{msg.text}</p>}
 
       <Carteira

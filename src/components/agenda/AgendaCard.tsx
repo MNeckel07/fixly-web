@@ -13,6 +13,7 @@ import {
   linkGoogleAgenda,
   linkMapa,
   rotuloDia,
+  rotuloDuracao,
   rotuloLembretes,
   statusDaAgenda,
 } from "@/lib/agenda";
@@ -30,6 +31,7 @@ type Ag = {
   titulo: string;
   status: string;
   sugestao: string | null;
+  proposto_por: string | null;
 };
 type Dia = { inicio: string; duracao_min: number };
 
@@ -60,8 +62,7 @@ export function AgendaCard({
   const [dias, setDias] = useState<Dia[]>([]);
   const [pedido, setPedido] = useState<DadosDoPedido | null>(null);
   const [meus, setMeus] = useState<number[]>(LEMBRETES_PADRAO);
-  const [modo, setModo] = useState<"" | "outra" | "lembretes" | "titulo" | "reagendar">("");
-  const [sugestao, setSugestao] = useState("");
+  const [modo, setModo] = useState<"" | "lembretes" | "titulo" | "reagendar">("");
   const [titulo, setTitulo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -69,7 +70,7 @@ export function AgendaCard({
   const carregar = useCallback(async () => {
     const { data: a } = await supabase
       .from("agendamentos")
-      .select("id, request_id, conversation_id, provider_id, client_id, titulo, status, sugestao")
+      .select("id, request_id, conversation_id, provider_id, client_id, titulo, status, sugestao, proposto_por")
       .eq("id", agendamentoId)
       .maybeSingle();
     if (!a) return;
@@ -100,8 +101,19 @@ export function AgendaCard({
 
   const souPrestador = ag.provider_id === currentUserId;
   const souCliente = ag.client_id === currentUserId;
+  const proponente = ag.proposto_por ?? ag.provider_id;
+  // quem confirma é sempre a ponta que NÃO propôs (0045)
+  const souQuemResponde = (souCliente || souPrestador) && currentUserId !== proponente;
   const st = statusDaAgenda(ag.status, pedido?.status);
   const cor = COR_STATUS[st];
+  const rotuloStatus =
+    st === "aguardando"
+      ? proponente === ag.client_id
+        ? "Aguardando o profissional confirmar"
+        : "Aguardando o cliente confirmar"
+      : st === "outra_data" && proponente === ag.client_id
+        ? "Profissional pediu outra data"
+        : cor.rotulo;
   const vivo = ["aguardando", "confirmado", "outra_data"].includes(ag.status) && !["concluido", "cancelado"].includes(pedido?.status ?? "");
 
   // card antigo (reagendado): só um registro discreto no histórico do chat
@@ -149,7 +161,7 @@ export function AgendaCard({
           <CalendarDays className="h-4 w-4 text-primary-dark" /> Agendamento
         </span>
         <span className={`text-[11px] font-semibold rounded-full px-2 py-0.5 ${cor.fundo} ${cor.texto.replace("line-through", "")}`}>
-          {cor.rotulo}
+          {rotuloStatus}
         </span>
       </div>
 
@@ -197,13 +209,14 @@ export function AgendaCard({
             <span className={`h-2 w-2 rounded-full ${cor.ponto}`} />
             {dias.length > 1 && <span className="text-gray-light">Dia {i + 1}:</span>}
             <span className="font-medium">{rotuloDia(d.inicio)}</span>
+            <span className="text-gray-light text-xs">· {rotuloDuracao(d.duracao_min)}</span>
           </li>
         ))}
       </ul>
 
       {ag.status === "outra_data" && ag.sugestao && (
         <p className="mt-2 text-sm bg-warning/10 rounded-lg px-3 py-2 text-ink break-words">
-          Sugestão do cliente: {ag.sugestao}
+          Sugestão: {ag.sugestao}
         </p>
       )}
 
@@ -226,54 +239,28 @@ export function AgendaCard({
         </div>
       )}
 
-      {/* "Outra data" com sugestão opcional */}
-      {modo === "outra" && (
-        <div className="mt-3">
-          <textarea
-            value={sugestao}
-            maxLength={300}
-            onChange={(e) => setSugestao(e.target.value)}
-            rows={2}
-            placeholder="Ex.: pode ser sábado de manhã?"
-            className="w-full rounded-lg border border-black/10 p-2.5 text-sm outline-none focus:border-primary"
-          />
-          <div className="flex gap-2 mt-2">
-            <Button size="sm" variant="outline" onClick={() => setModo("")}>
-              Voltar
-            </Button>
-            <Button size="sm" loading={busy} onClick={() => agir(() => responderDatas(ag.id, "outra_data", sugestao))}>
-              Pedir outra data
-            </Button>
-          </div>
-        </div>
-      )}
-
       {error && <p className="text-xs text-danger mt-2">{error}</p>}
 
       {/* AÇÕES — por papel e situação */}
       {vivo && modo === "" && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {souCliente && ag.status === "aguardando" && (
+          {souQuemResponde && ag.status === "aguardando" && (
             <>
               <Button size="sm" loading={busy} onClick={() => agir(() => responderDatas(ag.id, "confirmar"))}>
                 <Check className="h-4 w-4" /> Confirmar
               </Button>
-              <Button size="sm" variant="outline" onClick={() => setModo("outra")}>
+              {/* "Outra data" abre a mesma tela de datas e duração (Fixly 15, pág. 6) */}
+              <Button size="sm" variant="outline" onClick={() => setModo("reagendar")}>
                 Outra data
               </Button>
             </>
           )}
-          {souCliente && ag.status === "confirmado" && (
-            <Button size="sm" variant="outline" onClick={() => setModo("outra")}>
-              <RefreshCw className="h-4 w-4" /> Reagendar
-            </Button>
-          )}
-          {souPrestador && contexto === "chat" && ag.conversation_id && (
+          {contexto === "chat" && ag.conversation_id && (ag.status !== "aguardando" || !souQuemResponde) && (
             <Button size="sm" variant={ag.status === "outra_data" ? "primary" : "outline"} onClick={() => setModo("reagendar")}>
               <RefreshCw className="h-4 w-4" /> {ag.status === "outra_data" ? "Propor nova data" : "Reagendar"}
             </Button>
           )}
-          {souPrestador && contexto === "calendario" && servicoHref && (
+          {contexto === "calendario" && servicoHref && (
             <Link href={servicoHref} className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-black/10 text-sm font-semibold text-ink">
               <RefreshCw className="h-4 w-4" /> Reagendar
             </Link>
@@ -322,6 +309,8 @@ export function AgendaCard({
           requestId={ag.request_id}
           conversationId={ag.conversation_id}
           currentUserId={currentUserId}
+          providerId={ag.provider_id}
+          rotuloEnvio={souQuemResponde && ag.status === "aguardando" ? "Sugerir estas datas" : undefined}
           inicial={{ titulo: ag.titulo, dias: dias.map((d) => ({ inicio: d.inicio, duracaoMin: d.duracao_min })) }}
           onClose={() => setModo("")}
           onSent={carregar}

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { User, MapPin, Check, Lock, Zap, Calculator } from "lucide-react";
+import { User, MapPin, Check, Lock, Zap, Calculator, Package } from "lucide-react";
+import { rotuloMaterial } from "@/lib/material";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/Button";
 import { CategoryIcon } from "@/components/ui/icons";
@@ -24,6 +25,7 @@ import { notifyCounter, notifyProposal } from "@/app/(app)/app/notify.actions";
 type Req = {
   id: string;
   description: string;
+  material?: string | null;
   urgent: boolean;
   /** Região aproximada (bairro/cidade). O endereço exato só depois do aceite. */
   area: string | null;
@@ -204,6 +206,11 @@ export function RequestCard({
               )}
             </div>
             <p className="text-sm text-gray mt-0.5">{r.description}</p>
+            {rotuloMaterial(r.material) && (
+              <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-primary/15 text-[#7a5600] text-[11px] font-bold px-2 py-0.5">
+                <Package className="h-3 w-3" /> {rotuloMaterial(r.material)}
+              </span>
+            )}
             <p className="flex items-center gap-1 text-xs text-gray-light mt-1">
               <User className="h-3.5 w-3.5" /> {r.client?.full_name ?? "Cliente"}
               <MapPin className="h-3.5 w-3.5 ml-1" /> {r.area || "região não informada"}

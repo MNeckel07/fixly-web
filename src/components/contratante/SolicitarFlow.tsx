@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { AlertTriangle, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ShieldCheck, Package } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/Button";
 import { Textarea, Input, Label } from "@/components/ui/Field";
@@ -15,6 +15,7 @@ import { descriptionExample } from "@/lib/categoryRouter";
 import { uploadRequestPhotos } from "@/lib/uploads";
 import { notifyDirectRequest } from "@/app/(app)/app/notify.actions";
 import type { ServiceCategory } from "@/lib/types";
+import { MATERIAL_OPCOES, type Material } from "@/lib/material";
 
 type ClientInfo = {
   id: string;
@@ -83,6 +84,7 @@ export function SolicitarFlow({
   const [step, setStep] = useState<Step>(catInicial ? "detalhes" : "categoria");
   const [category, setCategory] = useState<ServiceCategory | null>(catInicial);
   const [description, setDescription] = useState(initialDescription);
+  const [material, setMaterial] = useState<Material | null>(null);
   /**
    * NO EXPRESS A URGÊNCIA É FIXA (Fixly 13, pág. 1): *"vamos deixar aqui no
    * express apenas a opção de ser urgente, sem poder tirar a urgência"*.
@@ -143,6 +145,7 @@ export function SolicitarFlow({
         category_id: category.id,
         description,
         urgent,
+        ...(material ? { material } : {}),
         address: fullAddress,
         lat: loc.lat,
         lng: loc.lng,
@@ -242,6 +245,32 @@ export function SolicitarFlow({
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={descriptionExample(category.slug)}
               />
+              {/* Fixly 15, pág. 4: "específico se é com material ou não… que
+                  chame a atenção". Muda o preço de tudo — e era a pergunta que
+                  o profissional fazia no chat antes de mandar o valor. */}
+              <div className="mt-3 rounded-xl border-2 border-primary/50 bg-primary/[0.07] p-3">
+                <p className="text-sm font-semibold text-ink flex items-center gap-1.5">
+                  <Package className="h-4 w-4 text-primary-dark" /> E o material?
+                </p>
+                <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Material">
+                  {MATERIAL_OPCOES.map((o) => (
+                    <button
+                      key={o.valor}
+                      type="button"
+                      role="radio"
+                      aria-checked={material === o.valor}
+                      onClick={() => setMaterial(o.valor)}
+                      className={`min-h-10 px-2 py-2 rounded-lg text-[13px] font-semibold leading-tight border transition ${
+                        material === o.valor
+                          ? "border-ink bg-ink text-white"
+                          : "border-black/10 bg-white text-ink hover:border-primary"
+                      }`}
+                    >
+                      {o.rotulo}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
             <div>
               <Label>Fotos do serviço</Label>

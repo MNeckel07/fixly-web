@@ -3,14 +3,16 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Check, Upload, Trash2, ExternalLink, ImagePlus, User, Wallet, AlertCircle, IdCard, Star, Play } from "lucide-react";
+import { Check, Upload, Trash2, ImagePlus, User, Wallet, AlertCircle, IdCard, Star, Play, ImageIcon } from "lucide-react";
+import { VideoCapaPicker } from "@/components/profiler/VideoCapaPicker";
+import { capaDoArquivo, tipoDoVideo } from "@/lib/videoCapa";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Textarea } from "@/components/ui/Field";
 import { CategoryIcon } from "@/components/ui/icons";
 import { QrCard } from "@/components/profiler/QrCard";
 
-type Item = { id: string; image_path: string; caption: string | null; media_type?: string | null; featured?: boolean | null };
+type Item = { id: string; image_path: string; poster_path?: string | null; caption: string | null; media_type?: string | null; featured?: boolean | null };
 
 /** Destaques do perfil (Fixly 14): 8 na grade + o "+" para o resto. Conferido também no banco (0042). */
 const MAX_DESTAQUES = 8;
@@ -69,6 +71,8 @@ export function ProfilerEditor({
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  /** vídeo cuja capa está sendo escolhida */
+  const [capaDe, setCapaDe] = useState<Item | null>(null);
 
   const cardCategory =
     categories.find((c) => c.id === f.card_category_id) ?? categories[0] ?? null;
@@ -144,9 +148,23 @@ export function ProfilerEditor({
       }
       const ext = file.name.split(".").pop() ?? (video ? "mp4" : "jpg");
       const path = `${providerId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
-      const { error: upErr } = await supabase.storage.from("portfolio").upload(path, file, { contentType: file.type });
+      const { error: upErr } = await supabase.storage
+        .from("portfolio")
+        .upload(path, file, { contentType: video ? tipoDoVideo(file) : file.type });
       if (upErr) { setError("Erro ao enviar: " + upErr.message); continue; }
-      await supabase.from("portfolio_items").insert({ provider_id: providerId, image_path: path, media_type: video ? "video" : "image" });
+      // vídeo já nasce com capa (um quadro do começo); dá para trocar depois
+      let poster: string | null = null;
+      if (video) {
+        const capa = await capaDoArquivo(file);
+        if (capa) {
+          const pp = path.replace(/\.[^.]+$/, "") + "-capa.jpg";
+          const { error: capaErr } = await supabase.storage.from("portfolio").upload(pp, capa, { contentType: "image/jpeg" });
+          if (!capaErr) poster = pp;
+        }
+      }
+      await supabase
+        .from("portfolio_items")
+        .insert({ provider_id: providerId, image_path: path, media_type: video ? "video" : "image", poster_path: poster });
     }
     setUploading(false);
     router.refresh();
@@ -168,7 +186,7 @@ export function ProfilerEditor({
   }
 
   async function remove(item: Item) {
-    await supabase.storage.from("portfolio").remove([item.image_path]);
+    await supabase.storage.from("portfolio").remove([item.image_path, ...(item.poster_path ? [item.poster_path] : [])]);
     await supabase.from("portfolio_items").delete().eq("id", item.id);
     router.refresh();
   }
@@ -240,11 +258,8 @@ export function ProfilerEditor({
           <Button onClick={save} loading={saving}>{saved ? <><Check className="h-4 w-4" /> Salvo</> : "Salvar"}</Button>
           {/* O link só abre quando o perfil está SALVO: antes, /p/<handle> não
               existe ainda e abria uma página de erro. */}
-          {savedHandle && !dirty ? (
-            <Link href={`/p/${savedHandle}`} className="inline-flex items-center gap-1 text-sm text-primary-dark font-medium">
-              Ver meu perfil público <ExternalLink className="h-3.5 w-3.5" />
-            </Link>
-          ) : (
+          {/* "Ver perfil público" subiu para o topo da página (Fixly 15, pág. 2) */}
+          {savedHandle && !dirty ? null : (
             <span className="inline-flex items-center gap-1.5 text-sm text-warning">
               <AlertCircle className="h-4 w-4 shrink-0" />
               {savedHandle
@@ -360,10 +375,21 @@ export function ProfilerEditor({
               <div key={it.id} className={`relative group aspect-square rounded-xl overflow-hidden bg-canvas ${it.featured ? "ring-2 ring-primary" : ""}`}>
                 {it.media_type === "video" ? (
                   <>
-                    <video src={`${publicUrlBase + it.image_path}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                    {it.poster_path ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={publicUrlBase + it.poster_path} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <video src={`${publicUrlBase + it.image_path}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                    )}
                     <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
                       <Play className="h-6 w-6 fill-white text-white drop-shadow" />
                     </span>
+                    <button
+                      onClick={() => setCapaDe(it)}
+                      className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-white/90 text-[11px] font-semibold text-ink"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5" /> Capa
+                    </button>
                   </>
                 ) : (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -389,6 +415,17 @@ export function ProfilerEditor({
           </div>
         )}
       </div>
+      {capaDe && (
+        <VideoCapaPicker
+          tabela="portfolio_items"
+          itemId={capaDe.id}
+          videoUrl={publicUrlBase + capaDe.image_path}
+          pasta={providerId}
+          posterAtual={capaDe.poster_path ?? null}
+          onClose={() => setCapaDe(null)}
+          onSaved={() => router.refresh()}
+        />
+      )}
     </div>
   );
 }

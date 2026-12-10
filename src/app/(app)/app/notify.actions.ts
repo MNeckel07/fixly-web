@@ -5,6 +5,7 @@ import { sendEmailBestEffort, serviceNotificationEmailHtml, sealEmailHtml } from
 import { brl } from "@/lib/pricing";
 import { siteUrl } from "@/lib/appRole";
 import { avisarEquipe } from "@/lib/staff";
+import { notificar, linkDoPedido } from "@/lib/notificacoes";
 
 /**
  * AVISOS POR E-MAIL DO SERVIÇO
@@ -110,6 +111,12 @@ export async function notifyProposal(requestId: string) {
   if (!cliente || !prestador) return;
   const categoria = (Array.isArray(req.category) ? req.category[0] : req.category)?.name ?? "serviço";
 
+  await notificar(admin, req.client_id, {
+    tipo: "proposta",
+    titulo: `Nova proposta: ${brl(Number(prop.price))}`,
+    corpo: `${prestador.name} enviou uma proposta para o seu pedido de ${categoria}.`,
+    link: linkDoPedido("cliente", requestId),
+  });
   await sendEmailBestEffort({
     to: cliente.email,
     subject: "Você recebeu uma proposta no Fixly",
@@ -158,6 +165,12 @@ export async function notifyDirectRequest(requestId: string) {
   if (!prestador || !cliente) return;
   const categoria = (Array.isArray(req.category) ? req.category[0] : req.category)?.name ?? "serviço";
 
+  await notificar(admin, req.target_provider_id, {
+    tipo: "pedido_direto",
+    titulo: "Pedido pelo seu Profiler",
+    corpo: `${cliente.name} escolheu você para um serviço de ${categoria}.`,
+    link: "/app/prestador",
+  });
   await sendEmailBestEffort({
     to: prestador.email,
     subject: "Você recebeu um pedido pelo seu Profiler",
@@ -202,6 +215,12 @@ export async function notifyCounter(proposalId: string) {
   const autor = await contactOf(admin, uid);
   if (!destino || !autor) return;
 
+  await notificar(admin, destinoId, {
+    tipo: "contraproposta",
+    titulo: `Contra-proposta: ${brl(Number(prop.counter_price ?? 0))}`,
+    corpo: `${autor.name} respondeu à negociação com um novo valor.`,
+    link: paraPrestador ? linkDoPedido("prestador", req.id, "propostas") : linkDoPedido("cliente", req.id),
+  });
   await sendEmailBestEffort({
     to: destino.email,
     subject: "Você recebeu uma contra-proposta no Fixly",
@@ -246,6 +265,12 @@ export async function notifyChatInvite(requestId: string, providerId: string) {
   const autor = await contactOf(admin, uid);
   if (!destino || !autor) return;
 
+  await notificar(admin, destinoId, {
+    tipo: "convite_chat",
+    titulo: `${autor.name.split(" ")[0]} quer conversar`,
+    corpo: "Pedido para abrir uma conversa sobre o serviço. Aceite ou recuse no card do pedido.",
+    link: uid === req.client_id ? linkDoPedido("prestador", req.id, "propostas") : linkDoPedido("cliente", req.id),
+  });
   await sendEmailBestEffort({
     to: destino.email,
     subject: `${autor.name} quer conversar sobre um serviço`,
@@ -254,7 +279,7 @@ export async function notifyChatInvite(requestId: string, providerId: string) {
       title: "Convite para conversar",
       lead: `<b>${autor.name}</b> pediu para abrir uma conversa sobre este serviço. Você decide se aceita — e, aceitando, o chat vale até o serviço terminar.`,
       cta: "Ver o convite",
-      url: uid === req.client_id ? `${APP_URL}/app/prestador` : `${APP_URL}/app/contratante/servico/${req.id}`,
+      url: uid === req.client_id ? `${APP_URL}/app/prestador/trabalho/propostas` : `${APP_URL}/app/contratante/servico/${req.id}`,
     }),
   });
   await logNotification(admin, destinoId, "convite_chat", conv.id);
@@ -438,6 +463,12 @@ export async function notifyArrived(requestId: string) {
   if (!cliente || !prestador) return;
   const categoria = (Array.isArray(req.category) ? req.category[0] : req.category)?.name ?? "serviço";
 
+  await notificar(admin, req.client_id, {
+    tipo: "chegou",
+    titulo: `${prestador.name.split(" ")[0]} chegou`,
+    corpo: `O serviço de ${categoria} começou.`,
+    link: linkDoPedido("cliente", req.id),
+  });
   await sendEmailBestEffort({
     to: cliente.email,
     subject: `${prestador.name.split(" ")[0]} chegou — Fixly`,

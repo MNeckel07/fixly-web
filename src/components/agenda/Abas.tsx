@@ -25,12 +25,18 @@ export function Abas({ itens, ativa }: { itens: { href: string; rotulo: string }
 }
 
 export const ABAS_PRESTADOR = [
-  { href: "/app/prestador/trabalho", rotulo: "Trabalho atual" },
+  { href: "/app/prestador/trabalho", rotulo: "Trabalhos atuais" },
+  { href: "/app/prestador/trabalho/propostas", rotulo: "Propostas enviadas" },
   { href: "/app/prestador/calendario", rotulo: "Calendário" },
-  { href: "/app/prestador/ganhos", rotulo: "Ganhos" },
 ];
 
 export const ABAS_CONTRATANTE = [
   { href: "/app/contratante/historico", rotulo: "Meus serviços" },
   { href: "/app/contratante/calendario", rotulo: "Calendário" },
+];
+
+/** Fixly 15, pág. 3: a comunidade sai de dentro do editor ("como se fosse um instagram"). */
+export const ABAS_PROFILER = [
+  { href: "/app/prestador/profiler", rotulo: "Meu Profiler" },
+  { href: "/app/prestador/profiler/comunidade", rotulo: "Comunidade" },
 ];

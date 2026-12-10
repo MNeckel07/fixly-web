@@ -36,6 +36,10 @@ export const PERGUNTAS = [
     r: "O pagamento é feito antes, mas o valor não vai para o profissional: fica retido. É o que dá segurança aos dois lados: você sabe que ele só recebe se entregar, e ele sabe que o dinheiro existe antes de pegar a ferramenta.",
   },
   {
+    p: "Dá para parcelar?",
+    r: "Sim. No cartão de crédito você parcela em até 12x — as opções e os juros de cada parcela aparecem na hora de pagar, conforme o seu cartão. No Pix o pagamento é à vista. Em todos os casos o valor fica retido até você aprovar o serviço.",
+  },
+  {
     p: "E se ninguém responder meu pedido?",
     r: "A Fixly te avisa na hora se o pedido não alcançou nenhum profissional na sua região e categoria, em vez de deixar você esperando à toa. Aí dá para ajustar a categoria ou tentar de novo mais tarde.",
   },

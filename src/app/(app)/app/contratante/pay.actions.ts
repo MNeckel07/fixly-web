@@ -1,5 +1,6 @@
 "use server";
 
+import { avisarCancelamentoPeloCliente } from "@/lib/avisoCancelamento";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { createEscrowCharge, releaseEscrow, releaseAdvance, refundCharge, fetchChargeStatus, findChargeByReference, cancelCharge, isGatewaySandbox } from "@/lib/gateway";
 import { currentCustomerId, saveCard } from "@/app/(app)/app/contratante/cards.actions";
@@ -274,7 +275,8 @@ export async function processPayment(
       ...(card
         ? {
             cardToken: card.token,
-            installments: card.installments,
+            // 1 a 12 — o MP recusaria fora disso, mas não confiamos no navegador
+            installments: Math.min(12, Math.max(1, Math.round(Number(card.installments) || 1))),
             paymentMethodId: card.paymentMethodId,
             issuerId: card.issuerId,
             payerDocument: card.payerDocument,
@@ -1028,6 +1030,18 @@ export async function cancelService(
       cancelled_by: user.id,
     })
     .eq("id", requestId);
+
+  // aviso explícito para a outra ponta (app + e-mail) — nunca derruba o cancelamento
+  try {
+    const { data: eu } = await admin.from("profiles").select("full_name").eq("id", user.id).maybeSingle();
+    await avisarCancelamentoPeloCliente(admin, {
+      id: requestId,
+      provider_id: req.provider_id ?? null,
+      clienteNome: (eu?.full_name as string | undefined) ?? "",
+    });
+  } catch (e) {
+    console.error("[cancelService] aviso:", e);
+  }
 
   return { ok: true, refunded, conta, prazo: prazoDoReembolso(pay?.method as string | null) };
 }

@@ -73,6 +73,8 @@ export function serviceNotificationEmailHtml(opts: {
   highlight?: string;
   cta: string;
   url: string;
+  /** Faixa vermelha no topo do cartão — cancelamento (Fixly 15: "algo bem aparente no e-mail"). */
+  alerta?: string;
 }) {
   const firstName = opts.name.split(" ")[0];
   return `<!doctype html>
@@ -84,6 +86,9 @@ export function serviceNotificationEmailHtml(opts: {
       <span style="font-size:28px;font-weight:700;color:#1F2329">Fixly</span>
     </div>
     <div style="background:#FFFFFF;border-radius:20px;padding:32px;box-shadow:0 4px 24px -8px rgba(31,35,41,.12)">
+      ${opts.alerta
+        ? `<div style="background:#DC2626;color:#FFFFFF;border-radius:12px;padding:14px 18px;margin:0 0 20px;font-size:16px;font-weight:700;text-align:center;letter-spacing:.02em">${opts.alerta}</div>`
+        : ""}
       <h1 style="font-size:22px;margin:0 0 12px">${opts.title}</h1>
       <p style="font-size:15px;line-height:1.6;color:#4A4A4A;margin:0 0 8px">Olá, <b>${firstName}</b>!</p>
       <p style="font-size:15px;line-height:1.6;color:#4A4A4A;margin:0">${opts.lead}</p>

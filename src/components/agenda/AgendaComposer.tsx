@@ -10,20 +10,23 @@ import {
   DURACOES,
   LEMBRETE_OPCOES,
   LEMBRETES_PADRAO,
+  faixaHorario,
+  rotuloDuracao,
   isoDeBR,
   partesBR,
   somaDias,
   tituloSugerido,
 } from "@/lib/agenda";
-import { proporDatas, salvarLembretes } from "@/app/(app)/app/agenda.actions";
+import { horariosOcupados, proporDatas, salvarLembretes } from "@/app/(app)/app/agenda.actions";
 import { notifyNewMessage } from "@/app/(app)/app/notify.actions";
 import { dadosDoPedido, type DadosDoPedido } from "./dadosDoPedido";
 
 type Linha = { ymd: string; hm: string; dur: number };
 
 /**
- * "MARCAR DATA" — o card que o PROFISSIONAL monta e manda (Fixly Calendar,
- * pág. 1–2). Regra do PDF: "quanto mais informação o app preencher sozinho,
+ * "MARCAR DATA" — o card que uma ponta monta e manda para a outra (Fixly
+ * Calendar, pág. 1–2; desde o Fixly 15 o CLIENTE também propõe — e "Outra
+ * data" abre esta mesma tela, com dias e duração, em vez de só um texto). Regra do PDF: "quanto mais informação o app preencher sozinho,
  * melhor. O usuário só deve precisar escolher a data e o horário." Título,
  * endereço e valor chegam preenchidos; o título dá para editar no lápis.
  *
@@ -33,17 +36,26 @@ export function AgendaComposer({
   requestId,
   conversationId,
   currentUserId,
+  providerId,
   onClose,
   onSent,
   inicial,
+  rotuloEnvio,
 }: {
   requestId: string;
-  conversationId: string;
+  /** null = o cliente marca direto do card da proposta; a conversa nasce no servidor */
+  conversationId: string | null;
   currentUserId: string;
+  /** o profissional da conversa — padrão: quem está usando (o próprio profissional) */
+  providerId?: string;
   onClose: () => void;
   onSent?: () => void;
   inicial?: { titulo: string; dias: { inicio: string; duracaoMin: number }[] };
+  /** texto do botão; padrão depende de quem manda */
+  rotuloEnvio?: string;
 }) {
+  const prestadorId = providerId ?? currentUserId;
+  const souPrestador = prestadorId === currentUserId;
   const supabase = useState(() => createClient())[0];
   const [pedido, setPedido] = useState<DadosDoPedido | null>(null);
   const [titulo, setTitulo] = useState(inicial?.titulo ?? "");
@@ -60,37 +72,46 @@ export function AgendaComposer({
   const [lembretes, setLembretes] = useState<number[]>(LEMBRETES_PADRAO);
   const [editandoLembretes, setEditandoLembretes] = useState(false);
   const [bloqueados, setBloqueados] = useState<Set<string>>(new Set());
+  const [ocupados, setOcupados] = useState<{ inicio: number; fim: number }[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let vivo = true;
     (async () => {
-      const [dados, { data: ind }] = await Promise.all([
-        dadosDoPedido(supabase, requestId, currentUserId),
-        supabase
-          .from("agenda_indisponivel")
-          .select("dia")
-          .eq("provider_id", currentUserId)
-          .gte("dia", partesBR(new Date()).ymd),
+      const [dados, agenda] = await Promise.all([
+        dadosDoPedido(supabase, requestId, prestadorId),
+        horariosOcupados(requestId, prestadorId),
       ]);
       if (!vivo) return;
       setPedido(dados);
       setTitulo((t) => t || tituloSugerido(dados.descricao, dados.categoria));
-      setBloqueados(new Set(((ind ?? []) as { dia: string }[]).map((d) => d.dia)));
+      setBloqueados(new Set(agenda.bloqueados ?? []));
+      setOcupados((agenda.ocupados ?? []).map((o) => ({ inicio: new Date(o.inicio).getTime(), fim: new Date(o.fim).getTime() })));
     })();
     return () => {
       vivo = false;
     };
-  }, [supabase, requestId, currentUserId]);
+  }, [supabase, requestId, prestadorId]);
 
   const hoje = partesBR(new Date()).ymd;
   const avisos = useMemo(
     () =>
-      linhas.map((l) =>
-        bloqueados.has(l.ymd) ? "Você marcou este dia como indisponível." : l.ymd < hoje ? "Este dia já passou." : "",
-      ),
-    [linhas, bloqueados, hoje],
+      linhas.map((l) => {
+        if (l.ymd < hoje) return "Este dia já passou.";
+        if (bloqueados.has(l.ymd)) return souPrestador ? "Você marcou este dia como indisponível." : "O profissional não atende neste dia.";
+        // "só dá para marcar data quando não tiver nada marcado" (Fixly 15)
+        const a = new Date(isoDeBR(l.ymd, l.hm)).getTime();
+        const b = a + l.dur * 60_000;
+        const choque = ocupados.find((o) => a < o.fim && o.inicio < b);
+        if (choque) {
+          const ini = new Date(choque.inicio).toISOString();
+          const faixa = faixaHorario(ini, Math.round((choque.fim - choque.inicio) / 60_000));
+          return souPrestador ? `Você já tem um serviço das ${faixa} neste dia.` : `O profissional já está ocupado das ${faixa}.`;
+        }
+        return "";
+      }),
+    [linhas, bloqueados, ocupados, hoje, souPrestador],
   );
 
   function muda(i: number, campo: Partial<Linha>) {
@@ -115,6 +136,7 @@ export function AgendaComposer({
     const res = await proporDatas({
       requestId,
       titulo,
+      providerId: prestadorId,
       dias: linhas.map((l) => ({ inicio: isoDeBR(l.ymd, l.hm), duracaoMin: l.dur })),
     });
     if (!res.ok || !res.agendamentoId) {
@@ -123,7 +145,8 @@ export function AgendaComposer({
     }
     const padrao = [...lembretes].sort().join() === [...LEMBRETES_PADRAO].sort().join();
     if (!padrao) await salvarLembretes(res.agendamentoId, lembretes);
-    notifyNewMessage(conversationId).catch(() => {});
+    const conv = conversationId ?? res.conversationId;
+    if (conv) notifyNewMessage(conv).catch(() => {});
     setBusy(false);
     onSent?.();
     onClose();
@@ -227,6 +250,9 @@ export function AgendaComposer({
                   ))}
                 </select>
               </div>
+              <p className="mt-1.5 text-xs text-gray">
+                {faixaHorario(isoDeBR(l.ymd, l.hm), l.dur)} · {rotuloDuracao(l.dur)}
+              </p>
               {avisos[i] && (
                 <p className="mt-1.5 text-xs text-danger inline-flex items-center gap-1">
                   <Ban className="h-3.5 w-3.5" /> {avisos[i]}
@@ -266,7 +292,7 @@ export function AgendaComposer({
 
         {error && <p className="text-sm text-danger mt-3">{error}</p>}
         <Button fullWidth className="mt-4" onClick={enviar} loading={busy} disabled={!titulo.trim()}>
-          {inicial ? "Enviar nova data" : "Enviar para o cliente"}
+          {rotuloEnvio ?? (inicial ? "Enviar nova data" : souPrestador ? "Enviar para o cliente" : "Enviar para o profissional")}
         </Button>
       </div>
     </div>,

@@ -5,9 +5,11 @@ import type { EventoCalendario } from "@/components/agenda/Calendario";
 
 /**
  * Carrega o Calendário de quem está logado (RLS da 0043: só as duas pontas).
- * Entram os agendamentos vivos e os cancelados (vermelho riscado, PDF pág. 3);
- * os reagendados (`substituido`) e os que pedem outra data ficam de fora —
- * o que vale é o card novo.
+ * Entram só os agendamentos VIVOS. Cancelado sai do calendário (Fixly 15,
+ * pág. 7: "cancelei um serviço e ele não saiu do calendário") — antes ele
+ * ficava riscado em vermelho, e a pessoa lia como compromisso. O histórico do
+ * cancelamento continua no chat do pedido. Reagendados (`substituido`) também
+ * ficam de fora: o que vale é o card novo.
  */
 export async function carregarAgenda(
   supabase: any,
@@ -21,11 +23,14 @@ export async function carregarAgenda(
       "id, titulo, status, request_id, dias:agendamento_dias(inicio, duracao_min), pedido:service_requests(status, final_price)",
     )
     .eq(coluna, uid)
-    .in("status", ["aguardando", "confirmado", "cancelado"])
+    .in("status", ["aguardando", "confirmado"])
     .order("created_at", { ascending: false })
     .limit(500);
 
-  const eventos: EventoCalendario[] = ((data ?? []) as any[]).map((a) => {
+  const eventos: EventoCalendario[] = ((data ?? []) as any[])
+    // pedido cancelado leva a data junto (o trigger da 0045 também garante no banco)
+    .filter((a) => (Array.isArray(a.pedido) ? a.pedido[0] : a.pedido)?.status !== "cancelado")
+    .map((a) => {
     const pedido = Array.isArray(a.pedido) ? a.pedido[0] : a.pedido;
     return {
       id: a.id,

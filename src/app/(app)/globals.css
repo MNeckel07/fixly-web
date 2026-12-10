@@ -275,3 +275,78 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .trofeu-chega, .trofeu-aura { animation: none; }
 }
+
+/* ───────── MODO APP — Fixly aberto pelo ícone (ver lib/modoApp.ts) ─────────
+ * O que separa "site salvo na tela de início" de app de verdade, um por um
+ * (skill mobile-native). Só liga com `html.modo-app`: o site segue site. */
+html.modo-app {
+  /* pinça e toque duplo não dão zoom; rolar continua normal */
+  touch-action: pan-x pan-y;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+html.modo-app body {
+  overscroll-behavior: none;
+}
+/* app não mostra barra de rolagem */
+html.modo-app,
+html.modo-app * {
+  scrollbar-width: none;
+}
+html.modo-app ::-webkit-scrollbar {
+  display: none;
+}
+/* controle não é texto: segurar o dedo não seleciona nem abre o menu do link */
+html.modo-app a,
+html.modo-app button,
+html.modo-app [role="button"],
+html.modo-app [role="tab"],
+html.modo-app label,
+html.modo-app nav {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+html.modo-app img,
+html.modo-app video {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+
+/* atalhos de "voltar" do site: no app, a barra de cima já faz isso */
+html.modo-app .so-site {
+  display: none !important;
+}
+
+/* Barra de título e abas: material translúcido, o conteúdo passa por baixo */
+.app-barra {
+  background: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .app-barra { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* resposta no toque (no app não existe hover) */
+.app-toque {
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+.app-toque:active {
+  transform: scale(0.92);
+  opacity: 0.7;
+}
+
+/* Boas-vindas do app: a marca chega uma vez, com uma luz atrás */
+.app-boas-vindas {
+  background-image: radial-gradient(90% 55% at 50% 38%, rgba(255, 193, 7, 0.16), transparent 70%);
+}
+@keyframes app-marca-chega {
+  0%   { opacity: 0; transform: translateY(14px) scale(.96); }
+  100% { opacity: 1; transform: none; }
+}
+.app-boas-vindas-marca { animation: app-marca-chega .6s cubic-bezier(.2,.9,.3,1) .1s both; }
+@media (prefers-reduced-motion: reduce) {
+  .app-boas-vindas-marca { animation: none; }
+}

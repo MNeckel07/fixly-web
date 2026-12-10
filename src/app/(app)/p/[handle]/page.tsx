@@ -61,7 +61,7 @@ export default async function ProfilerPublicPage({ params }: { params: Promise<{
    */
   const { data: items } = await supabase
     .from("portfolio_items")
-    .select("id, image_path, caption, media_type, featured")
+    .select("id, image_path, poster_path, caption, media_type, featured")
     .eq("provider_id", prov.id)
     .order("featured", { ascending: false })
     .order("created_at", { ascending: false });
@@ -238,7 +238,7 @@ export default async function ProfilerPublicPage({ params }: { params: Promise<{
                 >
                   {it.media_type === "video" ? (
                     <>
-                      <video src={`${publicUrlBase + it.image_path}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                      <video src={`${publicUrlBase + it.image_path}#t=0.1`} poster={it.poster_path ? publicUrlBase + it.poster_path : undefined} muted playsInline preload="metadata" className="h-full w-full object-cover" />
                       <span className="absolute inset-0 flex items-center justify-center bg-black/20">
                         <Play className="h-7 w-7 fill-white text-white" />
                       </span>

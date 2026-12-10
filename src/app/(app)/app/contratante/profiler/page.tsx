@@ -31,7 +31,7 @@ export default async function ProfilerPage({
   if (followingIds.length) {
     const { data: posts } = await supabase
       .from("portfolio_items")
-      .select("id, image_path, media_type, caption, created_at, provider:profiles!portfolio_items_provider_id_fkey(full_name, handle)")
+      .select("id, image_path, poster_path, media_type, caption, created_at, provider:profiles!portfolio_items_provider_id_fkey(full_name, handle)")
       .in("provider_id", followingIds)
       .order("created_at", { ascending: false })
       .limit(30);

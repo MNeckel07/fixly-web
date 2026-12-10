@@ -41,6 +41,7 @@ export interface ProfissionalDaLista {
 export interface Miniatura {
   path: string;
   video: boolean;
+  poster?: string | null;
 }
 
 /** Lê o filtro da URL: `?cidade=Curitiba` ou `?perto=-25.43,-49.27`. */
@@ -117,14 +118,14 @@ export async function carregarDiretorio(
   if (ids.length > 0) {
     const { data: fotos } = await supabase
       .from("portfolio_items")
-      .select("provider_id, image_path, media_type, featured, created_at")
+      .select("provider_id, image_path, poster_path, media_type, featured, created_at")
       .in("provider_id", ids)
       .order("featured", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(600);
     for (const f of (fotos ?? []) as any[]) {
       const l = (miniaturas[f.provider_id] ??= []);
-      if (l.length < 4) l.push({ path: f.image_path, video: f.media_type === "video" });
+      if (l.length < 4) l.push({ path: f.image_path, video: f.media_type === "video", poster: f.poster_path ?? null });
     }
   }
 

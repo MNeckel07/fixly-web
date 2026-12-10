@@ -26,6 +26,20 @@ export const DURACOES = [
   { min: 600, rotulo: "10 h" },
 ];
 
+/** "3 h de duração" (Fixly 15, pág. 6: "aparece tipo 8 horas e 3 horas de duração"). */
+export function rotuloDuracao(min: number): string {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  const t = h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h}h${String(m).padStart(2, "0")}`;
+  return `${t} de duração`;
+}
+
+/** "8h às 11h" */
+export function faixaHorario(inicio: string | Date, duracaoMin: number): string {
+  const fim = new Date(new Date(inicio).getTime() + duracaoMin * 60_000);
+  return `${horaCurta(inicio)} às ${horaCurta(fim)}`;
+}
+
 export function rotuloLembretes(offsets: number[]): string {
   const ord = [...offsets].sort((a, b) => b - a);
   if (ord.length === 0) return "sem lembrete";

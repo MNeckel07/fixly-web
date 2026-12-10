@@ -26,7 +26,7 @@ export default async function FotosDoProfissional({ params }: { params: Promise<
 
   const { data: items } = await supabase
     .from("portfolio_items")
-    .select("id, image_path, caption, media_type, created_at")
+    .select("id, image_path, poster_path, caption, media_type, created_at")
     .eq("provider_id", prov.id)
     .order("created_at", { ascending: false });
 
@@ -57,7 +57,7 @@ export default async function FotosDoProfissional({ params }: { params: Promise<
           (items ?? []).map((it: any) => (
             <article key={it.id} id={`f-${it.id}`} className="scroll-mt-4 bg-white rounded-2xl border border-black/5 overflow-hidden">
               {it.media_type === "video" ? (
-                <video src={base + it.image_path} controls playsInline preload="metadata" className="w-full max-h-[640px] bg-black" />
+                <video src={base + it.image_path} poster={it.poster_path ? base + it.poster_path : undefined} controls playsInline preload="metadata" className="w-full max-h-[640px] bg-black" />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={base + it.image_path} alt={it.caption ?? ""} loading="lazy" className="w-full max-h-[640px] object-contain bg-black/[0.03]" />

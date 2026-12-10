@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { refundCharge } from "@/lib/gateway";
+import { avisarCancelamentoPeloProfissional } from "@/lib/avisoCancelamento";
 import { contaDoCancelamento } from "@/lib/cancellation";
 import { providerNet, settlementDate, type PayMethod } from "@/lib/pricing";
 
@@ -34,6 +35,25 @@ import { providerNet, settlementDate, type PayMethod } from "@/lib/pricing";
  * horário combinado. Fora disso é cancelamento comum — item 4, reembolso
  * integral e o registro no histórico dele.
  */
+/** Aviso explícito ao cliente (app + e-mail). Falha no aviso não desfaz o cancelamento. */
+async function avisarCliente(
+  admin: ReturnType<typeof createAdminClient>,
+  req: { id: string; client_id: string },
+  profissionalId: string,
+  desfecho: "cancelado_com_estorno" | "devolvido_a_fila" | "no_show_cliente",
+) {
+  try {
+    const { data: eu } = await admin.from("profiles").select("full_name").eq("id", profissionalId).maybeSingle();
+    await avisarCancelamentoPeloProfissional(
+      admin,
+      { id: req.id, client_id: req.client_id, profissionalNome: (eu?.full_name as string | undefined) ?? "" },
+      desfecho,
+    );
+  } catch (e) {
+    console.error("[cancelJobAsProvider] aviso:", e);
+  }
+}
+
 export async function cancelJobAsProvider(
   requestId: string,
   reason?: string,
@@ -135,6 +155,7 @@ export async function cancelJobAsProvider(
         cancelled_by: user.id,
       })
       .eq("id", requestId);
+    await avisarCliente(admin, req, user.id, "no_show_cliente");
     revalidatePath("/app/prestador");
     return { ok: true, outcome: "no_show_cliente" };
   }
@@ -168,6 +189,7 @@ export async function cancelJobAsProvider(
         cancelled_by: user.id,
       })
       .eq("id", requestId);
+    await avisarCliente(admin, req, user.id, "cancelado_com_estorno");
     revalidatePath("/app/prestador");
     return { ok: true, outcome: "cancelado_com_estorno" };
   }
@@ -185,6 +207,7 @@ export async function cancelJobAsProvider(
     })
     .eq("id", requestId);
 
+  await avisarCliente(admin, req, user.id, "devolvido_a_fila");
   revalidatePath("/app/prestador");
   return { ok: true, outcome: "devolvido_a_fila" };
 }

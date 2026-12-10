@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Car, MapPin, Check, Wrench, MessageSquare, ArrowRight } from "lucide-react";
+import { Car, MapPin, Check, Wrench, MessageSquare, ArrowRight, Package } from "lucide-react";
+import { rotuloMaterial } from "@/lib/material";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/Button";
 import { RouteMap } from "@/components/map/RouteMap";
@@ -19,6 +20,7 @@ import { ReportButton } from "@/components/ui/ReportButton";
 type Job = {
   id: string;
   description: string;
+  material?: string | null;
   status: "aceito" | "a_caminho" | "em_andamento";
   address: string | null;
   lat: number | null;
@@ -109,6 +111,14 @@ export function TrabalhoView({
     enviarPosicao(p).catch(() => {});
   }
 
+  // prefetch da conversa (para o badge de não lidas) — antes do `if (!job) return`:
+  // hook depois de return condicional quebra o React quando o trabalho some
+  useEffect(() => {
+    if (!job) return;
+    const supabase = createClient();
+    supabase.rpc("start_service_chat", { p_request_id: job.id }).then(({ data }) => setConvId((data as string) ?? null));
+  }, [job]);
+
   if (!job) {
     return (
       <div className="max-w-lg mx-auto bg-white rounded-2xl border border-black/5 p-10 text-center">
@@ -162,13 +172,6 @@ export function TrabalhoView({
     // servidor continuava servindo o status velho para esta aba
     router.refresh();
   }
-
-  // prefetch da conversa (para o badge de não lidas)
-  useEffect(() => {
-    if (!job) return;
-    const supabase = createClient();
-    supabase.rpc("start_service_chat", { p_request_id: job.id }).then(({ data }) => setConvId((data as string) ?? null));
-  }, [job]);
 
   function toggleChat() {
     setShowChat((v) => !v);
@@ -251,7 +254,14 @@ export function TrabalhoView({
             )}
           </div>
         </div>
-        <p className="text-sm text-gray bg-canvas rounded-xl px-4 py-3 mt-4">{job.description}</p>
+        <p className="text-sm text-gray bg-canvas rounded-xl px-4 py-3 mt-4">
+          {job.description}
+          {rotuloMaterial(job.material) && (
+            <span className="mt-2 flex items-center gap-1 text-[12px] font-semibold text-[#7a5600]">
+              <Package className="h-3.5 w-3.5" /> {rotuloMaterial(job.material)}
+            </span>
+          )}
+        </p>
         {photos.length > 0 && (
           <div className="flex flex-wrap gap-2 mt-3">
             {photos.map((ph) => (

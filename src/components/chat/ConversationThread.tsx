@@ -36,7 +36,8 @@ export function ConversationThread({
   currentUserId: string;
   height?: number;
   /** conversa de SERVIÇO: liga o "Marcar data" (só o profissional vê o botão) */
-  agenda?: { requestId: string; souPrestador: boolean };
+  /** `providerId`: o profissional desta conversa (o cliente também marca data desde o Fixly 15) */
+  agenda?: { requestId: string; souPrestador: boolean; providerId?: string };
 }) {
   const supabaseRef = useRef(createClient());
   const supabase = supabaseRef.current;
@@ -166,7 +167,7 @@ export function ConversationThread({
         <button onClick={() => fileRef.current?.click()} className="p-2 text-gray hover:text-ink rounded-lg hover:bg-black/[0.04]" title="Anexar">
           <Paperclip className="h-5 w-5" strokeWidth={1.75} />
         </button>
-        {agenda?.souPrestador && (
+        {agenda && (
           <button
             onClick={() => setMarcando(true)}
             className="p-2 text-gray hover:text-ink rounded-lg hover:bg-black/[0.04]"
@@ -187,6 +188,7 @@ export function ConversationThread({
           requestId={agenda.requestId}
           conversationId={conversationId}
           currentUserId={currentUserId}
+          providerId={agenda.souPrestador ? currentUserId : agenda.providerId}
           onClose={() => setMarcando(false)}
         />
       )}

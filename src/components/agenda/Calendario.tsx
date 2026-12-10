@@ -315,7 +315,7 @@ export function Calendario({
 
       {/* legenda */}
       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px] text-gray">
-        {(["confirmado", "aguardando", "concluido", "cancelado"] as const).map((s) => (
+        {(["confirmado", "aguardando", "concluido"] as const).map((s) => (
           <span key={s} className="inline-flex items-center gap-1">
             <span className={`h-2 w-2 rounded-full ${COR_STATUS[s].ponto}`} /> {COR_STATUS[s].rotulo.split(" o ")[0]}
           </span>

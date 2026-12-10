@@ -1,8 +1,11 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Building2, Eye } from "lucide-react";
+import { Abas, ABAS_PROFILER } from "@/components/agenda/Abas";
+import { AvaliacoesSoLeitura } from "@/components/profiler/AvaliacoesSoLeitura";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
 import { ProfilerEditor } from "@/components/prestador/ProfilerEditor";
-import { ProfilerTabs } from "@/components/profiler/ProfilerTabs";
 import { providerReputation } from "@/lib/reputation";
 import { walletDisponivel } from "@/lib/wallet";
 import { meusTrofeus } from "@/lib/trofeusServidor";
@@ -21,7 +24,7 @@ export default async function MeuProfilerPage() {
 
   const { data: items } = await supabase
     .from("portfolio_items")
-    .select("id, image_path, caption, media_type, featured")
+    .select("id, image_path, poster_path, caption, media_type, featured")
     .eq("provider_id", profile.id)
     .order("featured", { ascending: false })
     .order("created_at", { ascending: false });
@@ -44,38 +47,64 @@ export default async function MeuProfilerPage() {
   }
   myCats.sort((a: any, b: any) => a.name.localeCompare(b.name, "pt-BR"));
 
-  // comunidade: descobrir e seguir outros profissionais
-  const { data: others } = await supabase
-    .from("profiles")
-    .select("id, full_name, handle, rating, jobs_done, bio, city, avatar_path, category:service_categories!profiles_category_id_fkey(name, slug)")
-    .eq("role", "prestador")
-    .eq("status", "aprovado")
-    .neq("id", profile.id)
-    .order("rating", { ascending: false });
-  const providers = (others ?? []).map((p: any) => ({ ...p, category: Array.isArray(p.category) ? p.category[0] : p.category }));
+  // empresa dele (Fixly 15, pág. 6: "tá difícil encontrar a parte da empreiteira")
+  const { data: empresa } = await supabase
+    .from("empreiteiros")
+    .select("company_name, handle")
+    .eq("owner_id", profile.id)
+    .maybeSingle();
 
+  // avaliações como aparecem no perfil público — só para ver (Fixly 15, pág. 2)
+  const { data: avals } = await supabase
+    .from("service_requests")
+    .select("id, rating, review, created_at, category:service_categories(name), client:profiles!service_requests_client_id_fkey(full_name)")
+    .eq("provider_id", profile.id)
+    .not("rating", "is", null)
+    .eq("review_hidden", false)
+    .order("created_at", { ascending: false })
+    .limit(10);
+  const avaliacoes = (avals ?? []).map((a: any) => ({
+    id: a.id as string,
+    rating: Number(a.rating ?? 0),
+    review: (a.review as string | null) ?? null,
+    created_at: a.created_at as string,
+    category: (Array.isArray(a.category) ? a.category[0] : a.category)?.name ?? null,
+    clientName: (Array.isArray(a.client) ? a.client[0] : a.client)?.full_name ?? null,
+  }));
+
+  const handle = (profile as any).handle as string | null;
   const { ganhos: trofeus } = await meusTrofeus(supabase);
-
-  const { data: follows } = await supabase.from("follows").select("following_id").eq("follower_id", profile.id);
-  const followingIds = (follows ?? []).map((f: any) => f.following_id);
-
-  let feed: any[] = [];
-  if (followingIds.length) {
-    const { data: posts } = await supabase
-      .from("portfolio_items")
-      .select("id, image_path, caption, created_at, provider:profiles!portfolio_items_provider_id_fkey(full_name, handle)")
-      .in("provider_id", followingIds)
-      .order("created_at", { ascending: false })
-      .limit(30);
-    feed = (posts ?? []).map((p: any) => ({ ...p, provider: Array.isArray(p.provider) ? p.provider[0] : p.provider }));
-  }
 
   return (
     <div className="space-y-8">
       <div>
-        <div className="max-w-2xl mx-auto mb-4">
-          <h1 className="text-2xl font-bold text-ink">Meu Profiler</h1>
-          <p className="text-gray">Seu portfólio público — divulgue e leve clientes até você.</p>
+        <div className="max-w-2xl mx-auto mb-4 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold text-ink">Meu Profiler</h1>
+            <p className="text-gray">Seu portfólio público — divulgue e leve clientes até você.</p>
+          </div>
+          {/* Fixly 15, pág. 2: "botão de ver meu perfil público aqui em cima em
+              vez de lá de baixo" — e a empresa ao lado, que vivia escondida no
+              fim do Perfil. */}
+          <div className="flex flex-wrap gap-2 shrink-0">
+            {handle && (
+              <Link
+                href={`/p/${handle}`}
+                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-ink text-white text-sm font-semibold hover:opacity-90"
+              >
+                <Eye className="h-4 w-4" /> Ver perfil público
+              </Link>
+            )}
+            <Link
+              href="/app/prestador/empreiteiro"
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl border border-black/10 bg-white text-ink text-sm font-semibold hover:bg-black/[0.03]"
+            >
+              <Building2 className="h-4 w-4" /> {empresa ? "Minha empresa" : "Sou empreiteiro"}
+            </Link>
+          </div>
+        </div>
+        <div className="max-w-2xl mx-auto">
+          <Abas itens={ABAS_PROFILER} ativa="/app/prestador/profiler" />
         </div>
         <div className="max-w-2xl mx-auto mb-4">
           <AtalhoConquistas ganhos={trofeus.map((t) => t.trofeu_id)} />
@@ -104,11 +133,7 @@ export default async function MeuProfilerPage() {
         />
       </div>
 
-      <div className="max-w-2xl mx-auto">
-        <h2 className="text-xl font-bold text-ink mb-1">Comunidade</h2>
-        <p className="text-gray mb-4">Siga outros profissionais e acompanhe os trabalhos deles no seu feed.</p>
-        <ProfilerTabs providers={providers} currentUserId={profile.id} followingIds={followingIds} feed={feed} publicUrlBase={publicUrlBase} showRequestButton={false} />
-      </div>
+      <AvaliacoesSoLeitura avaliacoes={avaliacoes} rating={profile.rating ?? null} />
     </div>
   );
 }

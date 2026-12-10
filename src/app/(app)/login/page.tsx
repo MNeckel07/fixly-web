@@ -86,7 +86,7 @@ export default async function LoginPage({
       </aside>
 
       {/* Formulário (direita) */}
-      <main className="flex-1 flex items-center justify-center p-6 bg-canvas">
+      <main className="flex-1 flex items-center justify-center p-6 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] bg-canvas">
         <div className="w-full max-w-md">
           <div className="lg:hidden mb-8">
             <Logo size={28} variant="dark" />

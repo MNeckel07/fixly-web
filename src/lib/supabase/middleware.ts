@@ -65,7 +65,9 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isProtected = path.startsWith("/app") || path.startsWith("/admin");
+  // `/app` sozinho é a ENTRADA do app instalado (decide entre boas-vindas e a
+  // home do papel) — precisa abrir sem login. Tudo abaixo dele segue fechado.
+  const isProtected = path.startsWith("/app/") || path.startsWith("/admin");
 
   if (isProtected && !user) {
     const url = request.nextUrl.clone();

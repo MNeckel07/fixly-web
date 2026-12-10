@@ -20,6 +20,7 @@ type Provider = {
 type Post = {
   id: string;
   image_path: string;
+  poster_path?: string | null;
   media_type?: string | null;
   caption: string | null;
   created_at: string;

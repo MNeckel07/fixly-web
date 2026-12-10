@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Star, ClipboardList, ArrowRight } from "lucide-react";
+import { Star, ClipboardList, ArrowRight, Zap } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
 import { Badge } from "@/components/ui/Badge";
@@ -18,7 +18,7 @@ export default async function HistoricoPage() {
 
   const { data } = await supabase
     .from("service_requests")
-    .select("id, description, status, estimated_price, final_price, rating, created_at, category:service_categories(name, slug)")
+    .select("id, description, status, urgent, estimated_price, final_price, rating, created_at, category:service_categories(name, slug)")
     .eq("client_id", userId!)
     .order("created_at", { ascending: false });
 
@@ -108,7 +108,15 @@ export default async function HistoricoPage() {
                     <CategoryIcon slug={cat?.slug} className="h-6 w-6" />
                   </div>
                   <div>
-                    <p className="font-semibold text-ink">{cat?.name ?? "Serviço"}</p>
+                    <p className="font-semibold text-ink flex items-center gap-1.5 flex-wrap">
+                      {cat?.name ?? "Serviço"}
+                      {/* Fixly 15, pág. 5: "especificando se é express ou não, igual tá nos outros lugares" */}
+                      {r.urgent && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-danger/10 text-danger text-[10px] font-bold px-1.5 py-0.5">
+                          <Zap className="h-3 w-3" /> EXPRESS
+                        </span>
+                      )}
+                    </p>
                     <p className="text-sm text-gray-light truncate max-w-[200px]">{r.description}</p>
                     <p className="flex items-center gap-1 text-xs text-gray-light mt-0.5">
                       {new Date(r.created_at).toLocaleDateString("pt-BR")}

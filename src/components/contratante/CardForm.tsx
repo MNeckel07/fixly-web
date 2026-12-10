@@ -22,8 +22,17 @@ import { maskCardNumber, maskCardExpiry, maskCpf, onlyDigits } from "@/lib/forma
  * cartão guardado seja usado por quem não tem o plástico na mão.
  */
 
+type PayerCost = {
+  installments: number;
+  installment_amount: number;
+  total_amount: number;
+  installment_rate: number;
+  recommended_message?: string;
+};
+
 interface MpClient {
   createCardToken(data: Record<string, string>): Promise<{ id: string }>;
+  getInstallments(opts: { amount: string; bin: string; paymentTypeId?: string }): Promise<{ payer_costs: PayerCost[] }[]>;
   getPaymentMethods(opts: { bin: string }): Promise<{ results: { id: string; issuer?: { id: number } }[] }>;
 }
 
@@ -78,6 +87,15 @@ export function CardForm({
   const [removing, setRemoving] = useState<string | null>(null);
 
   const [saveNew, setSaveNew] = useState(true);
+  /**
+   * PARCELAMENTO (Fixly 15, pág. 1: "colocar algo que chame atenção falando que
+   * dá para parcelar"). As opções vêm do PRÓPRIO Mercado Pago para o BIN do
+   * cartão — o juro de cada parcela é do emissor/MP e é pago por quem parcela;
+   * o Fixly recebe o mesmo valor à vista, então escrow, comissão e repasse não
+   * mudam. Até o BIN existir, fica "1x".
+   */
+  const [parcelas, setParcelas] = useState<PayerCost[]>([]);
+  const [nParcelas, setNParcelas] = useState(1);
   const [f, setF] = useState({ number: "", name: "", exp: "", cvv: "", doc: "" });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setF((p) => ({ ...p, [k]: e.target.value }));
@@ -105,6 +123,31 @@ export function CardForm({
     return () => { alive = false; };
   }, []);
 
+  // BIN do cartão em uso (novo: 6 primeiros dígitos digitados; salvo: o do MP)
+  const binAtual = selected
+    ? (cards.find((c) => c.id === selected)?.firstSix ?? "")
+    : digits(f.number).slice(0, 6);
+  useEffect(() => {
+    const mp = mpRef.current;
+    if (!ready || !mp || binAtual.length < 6 || !(amount > 0)) {
+      setParcelas([]);
+      setNParcelas(1);
+      return;
+    }
+    let vivo = true;
+    mp.getInstallments({ amount: amount.toFixed(2), bin: binAtual, paymentTypeId: "credit_card" })
+      .then((r) => {
+        if (!vivo) return;
+        const lista = (r?.[0]?.payer_costs ?? []).filter((p) => p.installments >= 1 && p.installments <= 12);
+        setParcelas(lista);
+        setNParcelas((n) => (lista.some((p) => p.installments === n) ? n : 1));
+      })
+      .catch(() => vivo && setParcelas([]));
+    return () => {
+      vivo = false;
+    };
+  }, [ready, binAtual, amount]);
+
   /** Cobrança num cartão já guardado: só o CVV é pedido. */
   async function payWithSaved() {
     const mp = mpRef.current;
@@ -118,7 +161,7 @@ export function CardForm({
       setTokenizing(false);
       onPay({
         token: token.id,
-        installments: 1,
+        installments: nParcelas,
         paymentMethodId: card?.brand,
         savedCardId: selected,
       });
@@ -165,7 +208,7 @@ export function CardForm({
       setTokenizing(false);
       onPay({
         token: token.id,
-        installments: 1,
+        installments: nParcelas,
         paymentMethodId: method?.id,
         issuerId: method?.issuer?.id ? String(method.issuer.id) : undefined,
         payerDocument: digits(f.doc),
@@ -324,6 +367,27 @@ export function CardForm({
         </>
       )}
 
+      {parcelas.length > 1 && (
+        <div>
+          <Label>Parcelas</Label>
+          <select
+            value={nParcelas}
+            onChange={(e) => setNParcelas(Number(e.target.value))}
+            className="w-full h-11 px-3 rounded-xl border border-black/10 bg-white text-[15px] outline-none focus:border-primary"
+          >
+            {parcelas.map((p) => (
+              <option key={p.installments} value={p.installments}>
+                {p.recommended_message ||
+                  `${p.installments}x de ${p.installment_amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`}
+              </option>
+            ))}
+          </select>
+          {nParcelas > 1 && (parcelas.find((p) => p.installments === nParcelas)?.installment_rate ?? 0) > 0 && (
+            <p className="mt-1 text-[11px] text-gray-light">Os juros do parcelamento são da operadora do cartão.</p>
+          )}
+        </div>
+      )}
+
       {error && <p className="text-sm text-danger">{error}</p>}
 
       <Button
@@ -339,7 +403,15 @@ export function CardForm({
         <CreditCard className="h-3.5 w-3.5" /> Os dados do cartão vão criptografados direto para o
         Mercado Pago — o Fixly não os armazena.
       </p>
-      <p className="text-center text-xs text-gray-light">Total: {amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</p>
+      <p className="text-center text-xs text-gray-light">
+        Total: {amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+        {nParcelas > 1 && (() => {
+          const p = parcelas.find((x) => x.installments === nParcelas);
+          return p && p.total_amount > amount + 0.005
+            ? ` · no cartão, ${nParcelas}x: ${p.total_amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`
+            : ` · em ${nParcelas}x`;
+        })()}
+      </p>
     </div>
   );
 }
