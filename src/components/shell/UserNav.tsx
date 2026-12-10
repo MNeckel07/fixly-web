@@ -36,7 +36,7 @@ export function UserNav({ items, name, currentUserId }: { items: NavItem[]; name
   return (
     <>
       {/* Top bar (desktop) */}
-      <header className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-black/5">
+      <header className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-black/5 pt-[env(safe-area-inset-top)]">
         <div className="max-w-5xl mx-auto flex items-center justify-between px-4 h-16">
           <Link href={items[0].href} aria-label="Início" className="transition hover:opacity-80">
             <Logo size={24} variant="dark" />
@@ -69,14 +69,14 @@ export function UserNav({ items, name, currentUserId }: { items: NavItem[]; name
       </header>
 
       {/* Bottom tab bar (mobile) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-black/5 flex">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-white/95 backdrop-blur border-t border-black/5 flex pb-[env(safe-area-inset-bottom)] select-none">
         {items.map((it) => {
           const Icon = ICONS[it.icon];
           return (
             <Link
               key={it.href}
               href={it.href}
-              className={`flex-1 flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium text-center leading-tight ${
+              className={`flex-1 flex flex-col items-center gap-0.5 py-2.5 min-h-[52px] text-[11px] font-medium text-center leading-tight ${
                 isActive(it.href) ? "text-primary-dark" : "text-gray-light"
               }`}
             >

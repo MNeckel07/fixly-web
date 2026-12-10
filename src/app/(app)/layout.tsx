@@ -1,12 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import { Poppins } from "next/font/google";
 import "./globals.css";
+import { RegistrarApp } from "@/components/instalar/RegistrarApp";
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
-  themeColor: "#1F2329",
+  // ocupa a tela toda no app instalado; as margens do notch/indicador de
+  // início entram por `env(safe-area-inset-*)` no cabeçalho e nas abas
+  viewportFit: "cover",
+  themeColor: "#FFFFFF",
 };
 
 const poppins = Poppins({
@@ -38,6 +42,8 @@ export async function generateMetadata(): Promise<Metadata> {
     title: "Fixly — Serviços sob demanda",
     description:
       "Plataforma que conecta contratantes e prestadores de serviços domésticos com preço estimado na hora.",
+    // "Adicionar à Tela de Início" no iPhone vira app de tela cheia
+    appleWebApp: { capable: true, title: "Fixly", statusBarStyle: "default" },
   };
 }
 
@@ -48,7 +54,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR" className={`${poppins.variable} h-full`}>
-      <body className="min-h-full flex flex-col antialiased">{children}</body>
+      <body className="min-h-full flex flex-col antialiased">
+        {children}
+        <RegistrarApp />
+      </body>
     </html>
   );
 }

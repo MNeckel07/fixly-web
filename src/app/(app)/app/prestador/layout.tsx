@@ -19,7 +19,7 @@ export default async function PrestadorLayout({
   return (
     <div className="flex flex-col min-h-screen flex-1 bg-canvas">
       <UserNav items={ITEMS} name={profile.full_name} currentUserId={profile.id} />
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-6 pb-24 md:pb-6">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-6">
         {children}
       </main>
     </div>

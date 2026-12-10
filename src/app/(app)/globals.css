@@ -172,3 +172,45 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .animate-float, .animate-swipe, .animate-pulse-slow { animation: none; }
 }
+
+/* ───────── App instalável (PWA) — 10/12/2026 ───────── */
+
+/* /instalar: o ícone do Fixly chega na tela de início (uma vez, na abertura) */
+@keyframes fixly-icone-chega {
+  0%   { opacity: 0; transform: translateY(-28px) scale(.55); }
+  60%  { opacity: 1; transform: translateY(3px) scale(1.06); }
+  100% { opacity: 1; transform: none; }
+}
+.fixly-icone-chega { animation: fixly-icone-chega .7s cubic-bezier(.2,.9,.3,1.2) .35s both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fixly-icone-chega { animation: none; }
+}
+
+/*
+ * Celular: campo com fonte menor que 16px faz o iPhone dar ZOOM na página ao
+ * tocar nele — e no app instalado não existe gesto óbvio para desfazer.
+ */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Aberto pelo ícone (tela cheia): comporta-se como app, não como site. */
+@media (display-mode: standalone) {
+  html, body {
+    overscroll-behavior-y: none;
+  }
+  body {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
+  a, button, [role="button"] {
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
