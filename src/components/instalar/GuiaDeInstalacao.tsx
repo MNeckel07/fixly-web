@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Check, Download, EllipsisVertical, Share, SquarePlus } from "lucide-react";
+import { AlignLeft, Check, ChevronLeft, Copy, Download, Ellipsis, EllipsisVertical, RotateCw, Share, SquarePlus } from "lucide-react";
 
 /**
  * Guia de instalação do app (PWA) — o passo que acontece no fixly.company.
@@ -122,11 +122,11 @@ export function GuiaDeInstalacao({ qr }: { qr: string }) {
  * Uma animação só, na chegada — o resto da página fica quieto.
  */
 function TelaDeInicio() {
-  const vizinhos = Array.from({ length: 11 });
+  const vizinhos = Array.from({ length: 7 });
   return (
     <figure
       aria-hidden
-      className="relative mx-auto aspect-[4/3] w-full overflow-hidden rounded-[32px] bg-ink px-7 pt-7 shadow-[0_24px_48px_-24px_rgba(31,35,41,0.55)]"
+      className="relative mx-auto aspect-[16/9] w-full overflow-hidden rounded-[28px] bg-ink px-7 pt-6 shadow-[0_24px_48px_-24px_rgba(31,35,41,0.55)]"
     >
       {/* papel de parede: a dobra amarela do símbolo, grande e cortada */}
       <div className="absolute -right-16 -top-20 h-64 w-72 rotate-[-12deg] rounded-[48%_52%_40%_60%] bg-primary/90" />
@@ -150,24 +150,87 @@ function TelaDeInicio() {
   );
 }
 
+/**
+ * ⚠️ Nada aqui é clicável — e a tela precisa DEIXAR ISSO CLARO (relato do dono,
+ * 10/12/2026: "nenhum botão funciona"). A versão anterior desenhava cada passo
+ * num cartão com um ícone num quadradinho, que parecia botão. O iPhone não
+ * deixa página nenhuma abrir o "Adicionar à Tela de Início" (nem pelo
+ * `navigator.share`, cuja folha não traz essa opção): quem faz é a barra do
+ * próprio Safari. Por isso a réplica da barra, com o botão certo destacado.
+ */
 function PassosIphone() {
   return (
     <>
       <Titulo className="mt-8">Coloque o Fixly na tela de início</Titulo>
-      <ol className="mt-5 space-y-3">
-        <Passo n={1} icone={<Share className="h-[18px] w-[18px]" />}>
-          Toque em <b className="font-semibold">Compartilhar</b> no Safari. No iOS 26, ele fica dentro do botão{" "}
-          <b className="font-semibold">•••</b>.
+      <p className="mt-2 text-[15px] leading-relaxed text-gray">
+        É feito pelos botões do Safari, na barra lá embaixo da tela.
+      </p>
+
+      <BarraDoSafari />
+
+      <ol className="mt-7">
+        <Passo n={1}>
+          Toque em <Glifo><AlignLeft className="h-3.5 w-3.5" strokeWidth={2.25} /></Glifo> ao lado do endereço. Se
+          aparecer <Glifo><Ellipsis className="h-3.5 w-3.5" strokeWidth={2.25} /></Glifo>, toque nele.
         </Passo>
-        <Passo n={2} icone={<SquarePlus className="h-[18px] w-[18px]" />}>
-          Escolha <b className="font-semibold">Adicionar à Tela de Início</b>. Se não aparecer, role a lista para
-          baixo.
+        <Passo n={2}>
+          Toque em <b className="font-semibold">Compartilhar</b> <Glifo><Share className="h-3.5 w-3.5" strokeWidth={2.25} /></Glifo>
         </Passo>
-        <Passo n={3} icone={<span className="text-[13px] font-semibold text-[#0a84ff]">Adicionar</span>}>
-          Toque em <b className="font-semibold">Adicionar</b>, no canto de cima.
+        <Passo n={3}>
+          Role a lista e toque em <b className="font-semibold">Adicionar à Tela de Início</b>{" "}
+          <Glifo><SquarePlus className="h-3.5 w-3.5" strokeWidth={2.25} /></Glifo>
+        </Passo>
+        <Passo n={4} ultimo>
+          Deixe <b className="font-semibold">Abrir como App Web</b> ligado e toque em{" "}
+          <b className="font-semibold text-[#0a84ff]">Adicionar</b>.
         </Passo>
       </ol>
     </>
+  );
+}
+
+/** Desenho da barra do Safari (iOS 26) — ilustração, não controle. */
+function BarraDoSafari() {
+  return (
+    <figure className="pointer-events-none mt-5 rounded-[26px] bg-black/[0.04] px-3 pb-3 pt-4">
+      <div aria-hidden className="flex items-center gap-2">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/80 text-gray-light shadow-sm">
+          <ChevronLeft className="h-5 w-5" />
+        </span>
+        <span className="flex h-11 flex-1 items-center gap-3 rounded-full bg-white/80 px-3 text-gray-light shadow-sm">
+          <span className="relative grid h-8 w-8 place-items-center rounded-full bg-primary text-ink">
+            <span className="fixly-alvo absolute inset-0 rounded-full ring-4 ring-primary/40" />
+            <AlignLeft className="relative h-[18px] w-[18px]" strokeWidth={2.25} />
+          </span>
+          <span className="flex-1 text-center text-sm">fixly.company</span>
+          <RotateCw className="h-4 w-4" />
+        </span>
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/80 text-gray-light shadow-sm">
+          <Copy className="h-[18px] w-[18px]" />
+        </span>
+      </div>
+      <figcaption className="mt-3 text-center text-xs text-gray">Desenho da barra do Safari: comece pelo botão destacado.</figcaption>
+    </figure>
+  );
+}
+
+function Glifo({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="mx-0.5 inline-grid h-6 w-6 place-items-center rounded-md bg-black/[0.06] align-[-6px] text-ink">
+      {children}
+    </span>
+  );
+}
+
+function Passo({ n, ultimo = false, children }: { n: number; ultimo?: boolean; children: React.ReactNode }) {
+  return (
+    <li className="relative flex gap-4 pb-6 last:pb-0">
+      {!ultimo && <span aria-hidden className="absolute left-[15px] top-9 bottom-1 w-0.5 rounded bg-black/[0.08]" />}
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink text-sm font-semibold text-white">
+        {n}
+      </span>
+      <p className="pt-1 text-[16px] leading-relaxed text-ink">{children}</p>
+    </li>
   );
 }
 
@@ -175,29 +238,16 @@ function PassosAndroid() {
   return (
     <>
       <Titulo className="mt-8">Coloque o Fixly na tela de início</Titulo>
-      <ol className="mt-5 space-y-3">
-        <Passo n={1} icone={<EllipsisVertical className="h-[18px] w-[18px]" />}>
-          Toque no menu <b className="font-semibold">⋮</b> do Chrome, no canto de cima.
+      <ol className="mt-5">
+        <Passo n={1}>
+          Toque no menu <Glifo><EllipsisVertical className="h-3.5 w-3.5" strokeWidth={2.25} /></Glifo> do Chrome, no canto de cima.
         </Passo>
-        <Passo n={2} icone={<Download className="h-[18px] w-[18px]" />}>
-          Escolha <b className="font-semibold">Instalar app</b> ou <b className="font-semibold">Adicionar à tela inicial</b>.
+        <Passo n={2} ultimo>
+          Toque em <b className="font-semibold">Instalar app</b> ou <b className="font-semibold">Adicionar à tela inicial</b>{" "}
+          <Glifo><Download className="h-3.5 w-3.5" strokeWidth={2.25} /></Glifo>
         </Passo>
       </ol>
     </>
-  );
-}
-
-function Passo({ n, icone, children }: { n: number; icone: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <li className="flex items-center gap-4 rounded-2xl bg-white p-4 ring-1 ring-black/5">
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-sm font-bold text-ink">
-        {n}
-      </span>
-      <p className="flex-1 text-[15px] leading-snug text-ink">{children}</p>
-      <span className="grid h-10 min-w-10 shrink-0 place-items-center rounded-xl bg-canvas px-2 text-ink ring-1 ring-black/5">
-        {icone}
-      </span>
-    </li>
   );
 }
 
