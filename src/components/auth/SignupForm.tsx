@@ -3,13 +3,14 @@
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Wrench, Home, FileText, Copy, Search, Sparkles, MailCheck, ShieldCheck, RefreshCw } from "lucide-react";
+import { ArrowLeft, Wrench, Home, Copy, Search, Sparkles, MailCheck, ShieldCheck, RefreshCw } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { maskCpf, maskPhone, maskCep, onlyDigits } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Textarea, Select } from "@/components/ui/Field";
 import { Logo } from "@/components/ui/Logo";
 import { CategoryIcon } from "@/components/ui/icons";
+import { ChipSelecao, ChipsLinha } from "@/components/ui/ChipSelecao";
 import { LocationPicker } from "@/components/map/LocationPicker";
 import { createAccount, requestSignupCode, resendSignupCode, confirmSignupCode } from "@/app/(app)/cadastro/actions";
 import { PasswordField } from "@/components/auth/PasswordField";
@@ -17,7 +18,9 @@ import { CodeInput } from "@/components/auth/CodeInput";
 import { isPasswordStrong } from "@/lib/password";
 import { geocodeCep } from "@/lib/geo";
 import { ROLE_LABELS, type Role } from "@/lib/brand";
-import { TERMS, TERMS_VERSION, termsPlainText } from "@/lib/terms";
+import { LEGAL_VERSION, type SlugLegal } from "@/lib/legal";
+import { LeitorDocumentos } from "@/components/legal/LeitorDocumentos";
+import { registrarAceite } from "@/app/(app)/legal/aceite.actions";
 import type { ServiceCategory } from "@/lib/types";
 
 type DocType = { slug: string; label: string; required: boolean };
@@ -38,7 +41,7 @@ export function SignupForm({
   const [stage, setStage] = useState<Stage>("conta");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [showTerms, setShowTerms] = useState(false);
+  const [showTerms, setShowTerms] = useState<SlugLegal | null>(null);
   const [acceptTerms, setAcceptTerms] = useState(false);
 
   // dados pessoais
@@ -165,7 +168,7 @@ export function SignupForm({
     if (!isPasswordStrong(f.password)) return setError("A senha não atende aos requisitos de segurança (veja o checklist).");
     if (role === "prestador" && categoryIds.length === 0) return setError("Selecione ao menos um tipo de serviço que você presta.");
     if (role === "prestador" && !coords) return setError("Informe sua localização de atendimento (GPS ou CEP).");
-    if (!acceptTerms) return setError("É necessário ler e aceitar os Termos de Uso.");
+    if (!acceptTerms) return setError("É necessário ler e aceitar os Termos de Uso e as políticas do Fixly.");
 
     setLoading(true);
     const supabase = createClient();
@@ -186,7 +189,8 @@ export function SignupForm({
     const { error: profErr } = await supabase.from("profiles").upsert({
       id: userId, role, status: "pendente",
       full_name: fullName, city: f.city, state: f.state,
-      terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION,
+      // o carimbo oficial (hora do servidor, IP, dispositivo) é o registrarAceite abaixo
+      terms_accepted_at: new Date().toISOString(), terms_version: LEGAL_VERSION,
       ...(role === "prestador" && {
         // sem preço-base: quem precifica é o prestador, proposta por proposta
         category_id: categoryIds[0], base_price: null,
@@ -229,17 +233,15 @@ export function SignupForm({
       await supabase.from("documents").insert({ profile_id: userId, kind: d.slug, file_path: path });
     }
 
-    // gera e anexa o termo aceito na pasta de documentos
-    const termsBlob = new Blob([termsPlainText(role)], { type: "text/plain" });
-    const termsPath = `${userId}/termos_aceite-${Date.now()}.txt`;
-    await supabase.storage.from("documentos").upload(termsPath, termsBlob, { upsert: true });
-    await supabase.from("documents").insert({ profile_id: userId, kind: "termos_aceite", file_path: termsPath });
+    // Aceite dos documentos jurídicos (Termos item 1): carimbado no SERVIDOR
+    // com data, hora, IP, dispositivo e versão, mais a via em texto na pasta de
+    // documentos. Falha aqui não desfaz o cadastro — o servidor já loga.
+    await registrarAceite("cadastro");
 
     router.push("/aguardando");
     router.refresh();
   }
 
-  const t = TERMS[role];
 
   const header = (
     <>
@@ -433,29 +435,14 @@ export function SignupForm({
                     className="w-full h-11 pl-9 pr-3 rounded-xl border border-black/10 outline-none focus:border-primary text-[15px]"
                   />
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {shownCats.map((c) => {
-                    const active = categoryIds.includes(c.id);
-                    return (
-                      <button
-                        type="button"
-                        key={c.id}
-                        onClick={() => toggleCategory(c.id)}
-                        className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm text-left transition ${
-                          active ? "border-primary bg-primary/10 text-ink font-medium" : "border-black/10 text-gray hover:bg-black/[0.02]"
-                        }`}
-                      >
-                        {/* shrink-0: sem isto, um nome longo ("Impermeabilização") comprime
-                            o SVG a zero e a categoria fica sem ícone. */}
-                        <CategoryIcon slug={c.slug} className="h-4 w-4 shrink-0" />
-                        <span className="min-w-0">{c.name}</span>
-                      </button>
-                    );
-                  })}
+                <ChipsLinha>
+                  {shownCats.map((c) => (
+                    <ChipSelecao key={c.id} slug={c.slug} nome={c.name} ativo={categoryIds.includes(c.id)} onClick={() => toggleCategory(c.id)} />
+                  ))}
                   {shownCats.length === 0 && (
-                    <p className="col-span-full text-sm text-gray-light py-2">Nenhuma categoria com esse nome — descreva em &ldquo;Outros&rdquo; abaixo.</p>
+                    <p className="text-sm text-gray-light py-2">Nenhuma categoria com esse nome — descreva em &ldquo;Outros&rdquo; abaixo.</p>
                   )}
-                </div>
+                </ChipsLinha>
               </Field>
               <Field label="Outros — não achou seu serviço? Descreva aqui">
                 <Input value={specialties} onChange={(e) => setSpecialties(e.target.value)} placeholder="Ex.: Instalação de painéis solares, tratamento de piscina..." />
@@ -521,16 +508,17 @@ export function SignupForm({
           ))}
         </Section>
 
-        {/* Termos */}
+        {/* Termos e políticas (Fixly 16): o aceite cobre os QUATRO documentos,
+            que se integram (Termos item 1). Cada nome abre o leitor aqui mesmo. */}
         <div className="mt-5 rounded-2xl border border-black/10 bg-white p-5">
           <label className="flex items-start gap-3 cursor-pointer">
-            <input type="checkbox" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} className="mt-1 h-4 w-4 accent-[#FFC107]" />
-            <span className="text-sm text-ink">
+            <input type="checkbox" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-[#FFC107]" />
+            <span className="text-sm leading-6 text-ink">
               Li e aceito os{" "}
-              <button type="button" onClick={() => setShowTerms(true)} className="text-primary-dark font-semibold underline">
-                Termos de Uso do {ROLE_LABELS[role]}
-              </button>{" "}
-              e a Política de Privacidade do Fixly.
+              <button type="button" onClick={() => setShowTerms("termos")} className="font-semibold text-primary-dark underline">Termos de Uso</button>, a{" "}
+              <button type="button" onClick={() => setShowTerms("privacidade")} className="font-semibold text-primary-dark underline">Política de Privacidade</button>, a{" "}
+              <button type="button" onClick={() => setShowTerms("cancelamento")} className="font-semibold text-primary-dark underline">Política de Cancelamento e Reembolso</button> e o{" "}
+              <button type="button" onClick={() => setShowTerms("selo")} className="font-semibold text-primary-dark underline">Regulamento do Selo Fixly</button>.
             </span>
           </label>
         </div>
@@ -542,30 +530,15 @@ export function SignupForm({
         </div>
       </form>
 
-      {/* Modal de termos */}
       {showTerms && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-ink/50 backdrop-blur-sm" onClick={() => setShowTerms(false)} />
-          <div className="relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-center gap-2 px-6 py-4 border-b border-black/5">
-              <FileText className="h-5 w-5 text-primary-dark" />
-              <h3 className="font-bold text-ink">{t.title}</h3>
-              <span className="ml-auto text-xs text-gray-light">v{TERMS_VERSION}</span>
-            </div>
-            <div className="overflow-y-auto px-6 py-4 space-y-4">
-              {t.sections.map((s) => (
-                <div key={s.h}>
-                  <h4 className="font-semibold text-ink text-sm">{s.h}</h4>
-                  <p className="text-sm text-gray leading-relaxed mt-1">{s.p}</p>
-                </div>
-              ))}
-            </div>
-            <div className="px-6 py-4 border-t border-black/5 flex gap-2">
-              <Button variant="outline" fullWidth onClick={() => setShowTerms(false)}>Fechar</Button>
-              <Button fullWidth onClick={() => { setAcceptTerms(true); setShowTerms(false); }}>Li e aceito</Button>
-            </div>
-          </div>
-        </div>
+        <LeitorDocumentos
+          inicial={showTerms}
+          onFechar={() => setShowTerms(null)}
+          onAceitar={() => {
+            setAcceptTerms(true);
+            setShowTerms(null);
+          }}
+        />
       )}
     </div>
   );

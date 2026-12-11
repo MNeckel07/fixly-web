@@ -77,6 +77,13 @@ export default function CadastroPage() {
         <p className="text-center text-xs text-gray-light mt-3">
           Contas de administrador são criadas internamente pela equipe Fixly.
         </p>
+        <p className="mt-4 text-center text-xs text-gray-light">
+          <Link href="/legal/termos" className="hover:text-ink">Termos de Uso</Link>
+          {" · "}
+          <Link href="/legal/privacidade" className="hover:text-ink">Privacidade</Link>
+          {" · "}
+          <Link href="/legal" className="hover:text-ink">Todas as políticas</Link>
+        </p>
       </div>
     </div>
   );

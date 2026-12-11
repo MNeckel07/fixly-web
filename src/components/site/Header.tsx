@@ -8,12 +8,10 @@ import { links } from "@/lib/site";
  * Não é fixo nem sticky: o design quer a marca junto do título, não uma barra
  * seguindo a rolagem por cima da cena da missão.
  *
- * ⚠️ Os dois botões vão para lugares DIFERENTES e é de propósito:
- *   "Entrar"      → /login            (quem já tem conta)
- *   "Cadastre-se" → cadastro do CONTRATANTE
- * O caminho do profissional existe, mas é o cartão "Mostre o seu trabalho" e o
- * "Sou profissional" do rodapé. Misturar os dois no topo é o jeito clássico de
- * mandar o dono de casa para o formulário de prestador.
+ *   "Entrar"      → /login     (quem já tem conta)
+ *   "Cadastre-se" → /cadastro  (escolha entre contratante e profissional)
+ * Fixly 16, item 8: antes ia direto ao cadastro do contratante; o dono quer a
+ * tela com as duas opções, como no "Cadastre-se" do login.
  */
 export function Header() {
   return (
@@ -80,7 +78,7 @@ export function Header() {
           Entrar
         </Link>
         <Link
-          href={links.cadastroContratante}
+          href={links.cadastro}
           className="fx-btn-amarelo"
           style={{
             display: "inline-flex",

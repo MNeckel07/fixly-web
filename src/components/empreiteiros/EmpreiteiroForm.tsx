@@ -9,6 +9,7 @@ import { maskPhone } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Textarea, Select, FieldGroup as Field } from "@/components/ui/Field";
 import { CategoryIcon } from "@/components/ui/icons";
+import { ChipSelecao, ChipsLinha } from "@/components/ui/ChipSelecao";
 import { brl } from "@/lib/pricing";
 
 const PLAN_PRICE = 49.9;
@@ -282,24 +283,11 @@ export function EmpreiteiroForm({
         </div>
 
         <Field label="Outras especialidades (selecione quantas quiser)">
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {categories.filter((c) => c.id !== f.category_id).map((c) => {
-              const active = f.category_ids.includes(c.id);
-              return (
-                <button
-                  type="button"
-                  key={c.id}
-                  onClick={() => toggleCat(c.id)}
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm transition ${
-                    active ? "border-primary bg-primary/10 text-ink font-medium" : "border-black/10 text-gray hover:bg-black/[0.02]"
-                  }`}
-                >
-                  <CategoryIcon slug={c.slug} className="h-4 w-4" />
-                  {c.name}
-                </button>
-              );
-            })}
-          </div>
+          <ChipsLinha>
+            {categories.filter((c) => c.id !== f.category_id).map((c) => (
+              <ChipSelecao key={c.id} slug={c.slug} nome={c.name} ativo={f.category_ids.includes(c.id)} onClick={() => toggleCat(c.id)} />
+            ))}
+          </ChipsLinha>
         </Field>
 
         <Field label="Especialidades (texto livre)"><Input value={f.specialties} onChange={set("specialties")} placeholder="Ex.: Alvenaria, acabamento, pequenas reformas" /></Field>
@@ -338,14 +326,9 @@ export function EmpreiteiroForm({
           <Field label="WhatsApp"><Input value={f.whatsapp} onChange={(e) => setF((p) => ({ ...p, whatsapp: maskPhone(e.target.value) }))} placeholder="(11) 90000-0000" inputMode="numeric" /></Field>
         </div>
         {error && <p className="text-sm text-danger">{error}</p>}
-        <div className="flex items-center gap-3">
-          <Button onClick={save} loading={saving}>{saved ? <><Check className="h-4 w-4" /> Salvo</> : "Salvar anúncio"}</Button>
-          {f.handle && f.id && (
-            <Link href={`/e/${f.handle}`} className="inline-flex items-center gap-1 text-sm text-primary-dark font-medium">
-              Ver meu perfil público <ExternalLink className="h-3.5 w-3.5" />
-            </Link>
-          )}
-        </div>
+        {/* Fixly 16, item 3a: o "Ver minha empresa" do topo já leva ao perfil
+            público; o link duplicado aqui espremia o botão em 2 linhas. */}
+        <Button fullWidth onClick={save} loading={saving}>{saved ? <><Check className="h-4 w-4" /> Salvo</> : "Salvar anúncio"}</Button>
       </div>
 
       {/* Fotos da empresa */}

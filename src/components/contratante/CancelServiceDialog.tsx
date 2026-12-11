@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, ShieldAlert, Info } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { brl } from "@/lib/pricing";
+import { linkItem } from "@/lib/legal";
 import { cancelService, previewCancel } from "@/app/(app)/app/contratante/pay.actions";
 import type { ContaCancelamento, MotivoCancelamento } from "@/lib/cancellation";
 
@@ -170,7 +171,15 @@ export function CancelServiceDialog({
 
               <p className="mt-3 flex items-start gap-1.5 text-[11px] text-gray-light">
                 <Info className="h-3.5 w-3.5 shrink-0 mt-px" />
-                Política de cancelamento, item {conta.clausula}.
+                <a
+                  href={linkItem("cancelamento", conta.clausula.match(/^\d+(?:\.\d+)?/)?.[0])}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  Política de cancelamento, item {conta.clausula}
+                </a>
+                .
               </p>
             </>
           ) : (

@@ -1,4 +1,6 @@
 import { requireRole } from "@/lib/auth";
+import { LEGAL_PRONTO, LEGAL_VERSION } from "@/lib/legal";
+import { AtualizacaoTermos } from "@/components/legal/AtualizacaoTermos";
 import { UserNav, type NavItem } from "@/components/shell/UserNav";
 import { emModoApp } from "@/lib/modoAppServidor";
 
@@ -16,6 +18,11 @@ export default async function ContratanteLayout({
   children: React.ReactNode;
 }) {
   const profile = await requireRole("contratante");
+  // Fixly 16: quem aceitou uma versão anterior dos termos aceita a atual antes
+  // de seguir. Só liga com os documentos completos (LEGAL_PRONTO).
+  if (LEGAL_PRONTO && profile.terms_version !== LEGAL_VERSION) {
+    return <AtualizacaoTermos versaoAnterior={profile.terms_version ?? null} />;
+  }
   const app = await emModoApp();
   return (
     <div className="flex flex-col min-h-screen flex-1 bg-canvas">

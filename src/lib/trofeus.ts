@@ -80,3 +80,23 @@ export function proximo(serie: SerieTrofeu, ganhos: Set<string>, valor: number) 
   const pct = Math.min(1, Math.max(0, valor / alvo.marco));
   return { trofeu: alvo, valor: Math.min(valor, alvo.marco), pct };
 }
+
+/**
+ * Os 2 troféus do card "Ver premiações do perfil" (Fixly 16, item 2).
+ * Primeiro os que o prestador marcou como destaque (coluna `destaque`, 0047);
+ * se marcou menos de 2 — ou a 0047 ainda não está no banco —, completa com os
+ * de maior peso: o maior da série de serviços, depois o maior de tempo.
+ */
+export const MAX_DESTAQUES = 2;
+export function destaquesDoPerfil<T extends { trofeu_id: string; destaque?: boolean | null }>(ganhos: T[]): T[] {
+  const ordem = (id: string) => {
+    const t = trofeuPorId(id);
+    if (!t) return -1;
+    return (t.serie === "servicos" ? 100 : 0) + TROFEUS.indexOf(t);
+  };
+  const escolhidos = ganhos.filter((g) => g.destaque).slice(0, MAX_DESTAQUES);
+  const resto = ganhos
+    .filter((g) => !escolhidos.includes(g) && trofeuPorId(g.trofeu_id))
+    .sort((a, b) => ordem(b.trofeu_id) - ordem(a.trofeu_id));
+  return [...escolhidos, ...resto].slice(0, MAX_DESTAQUES);
+}

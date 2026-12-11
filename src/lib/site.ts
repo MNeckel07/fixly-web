@@ -36,6 +36,8 @@ export const SITE_ORIGIN =
 
 export const links = {
   /** CTA principal — repetido 5 vezes na página, sempre para cá. */
+  /** tela que mostra as DUAS opções de cadastro (Fixly 16, item 8) */
+  cadastro: `${APP_ORIGIN}/cadastro`,
   cadastroContratante: `${APP_ORIGIN}/cadastro/contratante`,
   /** CTA secundário — o profissional. */
   cadastroPrestador: `${APP_ORIGIN}/cadastro/prestador`,

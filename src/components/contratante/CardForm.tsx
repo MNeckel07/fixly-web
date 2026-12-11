@@ -22,6 +22,8 @@ import { maskCardNumber, maskCardExpiry, maskCpf, onlyDigits } from "@/lib/forma
  * cartão guardado seja usado por quem não tem o plástico na mão.
  */
 
+const brlCard = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
 type PayerCost = {
   installments: number;
   installment_amount: number;
@@ -367,26 +369,42 @@ export function CardForm({
         </>
       )}
 
-      {parcelas.length > 1 && (
-        <div>
-          <Label>Parcelas</Label>
-          <select
-            value={nParcelas}
-            onChange={(e) => setNParcelas(Number(e.target.value))}
-            className="w-full h-11 px-3 rounded-xl border border-black/10 bg-white text-[15px] outline-none focus:border-primary"
-          >
-            {parcelas.map((p) => (
+      {/*
+        PARCELAS SEMPRE À VISTA (Fixly 16, item 9). Antes o campo só nascia
+        depois do 6º dígito do cartão E se o Mercado Pago devolvesse 2+
+        opções — com um serviço pequeno (parcela mínima da operadora ~R$ 5)
+        ele nunca aparecia, e o site promete "parcele em até 12x". Agora:
+          • sem cartão ainda → campo visível, pedindo o número do cartão;
+          • com cartão → as opções reais do MP (juros são da operadora),
+            cada uma com o valor da parcela e o total.
+      */}
+      <div>
+        <Label>Parcelas</Label>
+        <select
+          value={nParcelas}
+          disabled={parcelas.length <= 1}
+          onChange={(e) => setNParcelas(Number(e.target.value))}
+          className="w-full h-11 px-3 rounded-xl border border-black/10 bg-white text-[15px] outline-none focus:border-primary disabled:bg-black/[0.02] disabled:text-gray"
+        >
+          {parcelas.length === 0 ? (
+            <option value={1}>1x de {brlCard(amount)} (à vista)</option>
+          ) : (
+            parcelas.map((p) => (
               <option key={p.installments} value={p.installments}>
-                {p.recommended_message ||
-                  `${p.installments}x de ${p.installment_amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`}
+                {p.installments}x de {brlCard(p.installment_amount)}
+                {p.installments === 1 ? " (à vista)" : p.installment_rate > 0 ? ` · total ${brlCard(p.total_amount)}` : " sem juros"}
               </option>
-            ))}
-          </select>
-          {nParcelas > 1 && (parcelas.find((p) => p.installments === nParcelas)?.installment_rate ?? 0) > 0 && (
-            <p className="mt-1 text-[11px] text-gray-light">Os juros do parcelamento são da operadora do cartão.</p>
+            ))
           )}
-        </div>
-      )}
+        </select>
+        {parcelas.length === 0 ? (
+          <p className="mt-1 text-[11px] text-gray-light">Parcele em até 12x: as opções aparecem ao informar o cartão.</p>
+        ) : parcelas.length === 1 ? (
+          <p className="mt-1 text-[11px] text-gray-light">Este valor só pode ser pago à vista neste cartão.</p>
+        ) : (parcelas.find((p) => p.installments === nParcelas)?.installment_rate ?? 0) > 0 ? (
+          <p className="mt-1 text-[11px] text-gray-light">Os juros do parcelamento são da operadora do cartão.</p>
+        ) : null}
+      </div>
 
       {error && <p className="text-sm text-danger">{error}</p>}
 

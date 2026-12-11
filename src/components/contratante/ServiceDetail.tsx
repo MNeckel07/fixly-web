@@ -32,6 +32,7 @@ import { CancelServiceDialog } from "@/components/contratante/CancelServiceDialo
 import { WalletPayButton, useCarteirasDoAparelho, LogoGoogle, LogoApple, type Carteira } from "@/components/contratante/WalletPayButton";
 import { Zap as ZapIcon } from "lucide-react";
 import { CardForm } from "@/components/contratante/CardForm";
+import { ResumoContratacao } from "@/components/legal/ResumoContratacao";
 import { PixPanel } from "@/components/contratante/PixPanel";
 import { brl, paymentBreakdown, chargedTotal, type PayMethod } from "@/lib/pricing";
 import { providerReputation } from "@/lib/reputation";
@@ -71,7 +72,7 @@ type Service = {
   departed_at?: string | null;
   started_at?: string | null;
   category: { name: string; slug: string } | null;
-  provider: { full_name: string; rating: number | null; jobs_done: number | null; avatar_path: string | null; lat: number | null; lng: number | null } | null;
+  provider: { full_name: string; rating: number | null; jobs_done: number | null; avatar_path: string | null; lat: number | null; lng: number | null; seal_active?: boolean | null } | null;
   payment: { amount: number; fee: number; gateway_fee: number; provider_net: number; method: string; status: string; advance_pct: number | null; advance_amount: number | null; advance_fee: number | null } | null;
 };
 
@@ -907,6 +908,12 @@ export function ServiceDetail({
               </div>
             );
           })()}
+
+          <ResumoContratacao
+            urgente={!!service.urgent}
+            garantia={!!service.provider?.seal_active && Number(service.provider?.rating ?? 0) >= 4.5}
+            adiantamentoPct={service.advance_pct ?? 0}
+          />
 
           {payErr && <p className="text-sm text-danger mb-3">{payErr}</p>}
 

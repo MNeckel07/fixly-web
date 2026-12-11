@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Textarea } from "@/components/ui/Field";
 import { CategoryIcon } from "@/components/ui/icons";
+import { ChipSelecao, ChipsLinha } from "@/components/ui/ChipSelecao";
 import { QrCard } from "@/components/profiler/QrCard";
 
 type Item = { id: string; image_path: string; poster_path?: string | null; caption: string | null; media_type?: string | null; featured?: boolean | null };
@@ -289,24 +290,18 @@ export function ProfilerEditor({
               Você ainda não tem serviços cadastrados. Adicione-os em Perfil.
             </p>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {categories.map((c) => {
-                const active = (f.card_category_id ?? categories[0]?.id) === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setF((p) => ({ ...p, card_category_id: c.id }))}
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm text-left transition ${
-                      active ? "border-primary bg-primary/10 text-ink font-medium" : "border-black/10 text-gray hover:bg-black/[0.02]"
-                    }`}
-                  >
-                    <CategoryIcon slug={c.slug} className="h-4 w-4 shrink-0" />
-                    <span className="min-w-0">{c.name}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <ChipsLinha>
+              {categories.map((c) => (
+                <ChipSelecao
+                  key={c.id}
+                  slug={c.slug}
+                  nome={c.name}
+                  marcador="radio"
+                  ativo={(f.card_category_id ?? categories[0]?.id) === c.id}
+                  onClick={() => setF((p) => ({ ...p, card_category_id: c.id }))}
+                />
+              ))}
+            </ChipsLinha>
           )}
         </div>
 

@@ -9,7 +9,7 @@ import { FollowButton } from "@/components/profiler/FollowButton";
 import { providerReputation } from "@/lib/reputation";
 import { walletDisponivel } from "@/lib/wallet";
 import { trofeusPublicos } from "@/lib/trofeusServidor";
-import { EstantePublica } from "@/components/trofeus/EstantePublica";
+import { CardPremiacoes } from "@/components/trofeus/CardPremiacoes";
 
 export const dynamic = "force-dynamic";
 
@@ -182,14 +182,26 @@ export default async function ProfilerPublicPage({ params }: { params: Promise<{
           )}
 
           {elite ? (
-            <div className="mt-3 flex items-center gap-2 rounded-xl bg-success/5 text-success px-4 py-2.5 text-sm">
-              <ShieldCheck className="h-4 w-4 shrink-0" /> Serviços com <b>garantia Fixly</b> (10+ serviços concluídos e avaliação acima de 4,5★).
+            // Fixly 16, item 1: o texto solto dentro do flex virava 3 colunas
+            // (cada nó de texto é um item). Agora é ícone + um bloco só.
+            <div className="mt-3 flex items-start gap-2.5 rounded-xl bg-success/5 text-success px-4 py-3">
+              <ShieldCheck className="h-5 w-5 shrink-0 mt-px" />
+              <div className="min-w-0">
+                <p className="text-sm leading-snug">Serviços com <b>garantia Fixly</b></p>
+                <p className="text-xs leading-snug text-success/80 mt-0.5">
+                  10+ serviços concluídos e avaliação acima de 4,5 estrelas ·{" "}
+                  <Link href="/legal/selo" className="underline underline-offset-2">regulamento</Link>
+                </p>
+              </div>
             </div>
           ) : (
             <div className="mt-3 rounded-xl bg-black/[0.03] text-gray-light px-4 py-2.5 text-xs">
               Profissional disponível, mas ainda sem o Selo Fixly — sem garantia da plataforma.
             </div>
           )}
+
+          {/* Fixly 16, item 2: entre o aviso do Selo e os botões */}
+          {prov.handle && <CardPremiacoes handle={prov.handle} ganhos={trofeus} />}
 
           <div className="flex flex-wrap gap-2 mt-5">
             <Link
@@ -218,8 +230,6 @@ export default async function ProfilerPublicPage({ params }: { params: Promise<{
             )}
           </div>
         </div>
-
-        <EstantePublica ganhos={trofeus} />
 
         {/* Portfólio */}
         <div>

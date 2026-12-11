@@ -93,7 +93,7 @@ export function ChangePassword() {
             </p>
           )}
           {error && <p className="mt-4 text-sm text-danger">{error}</p>}
-          <div className="flex gap-2 mt-5">
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row">
             <Button variant="outline" fullWidth onClick={() => { setStep("inicio"); setError(""); }}>Voltar</Button>
             <Button fullWidth loading={busy} onClick={() => save()}>Salvar nova senha</Button>
           </div>
@@ -119,7 +119,7 @@ export function ChangePassword() {
             </div>
           </div>
           {error && <p className="mt-4 text-sm text-danger">{error}</p>}
-          <div className="flex gap-2 mt-5">
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row">
             <Button variant="outline" fullWidth onClick={() => setOpen(false)}>Cancelar</Button>
             <Button fullWidth loading={busy} onClick={sendCode}>Enviar código</Button>
           </div>

@@ -73,23 +73,25 @@ export default async function ContratanteHome() {
       {active && (
         <Link
           href={`/app/contratante/servico/${active.id}`}
-          className="relative flex items-center justify-between rounded-2xl border border-primary/40 bg-primary/5 p-5 hover:bg-primary/10 transition"
+          className="relative flex items-center justify-between gap-3 rounded-2xl border border-primary/40 bg-primary/5 p-4 sm:p-5 hover:bg-primary/10 transition"
         >
           {activeConvId && (
             <span className="absolute -top-2 -right-2">
               <UnreadBadge conversationId={activeConvId} currentUserId={userId!} />
             </span>
           )}
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-ink">
+          {/* min-w-0 + truncate: o título cede espaço e a etiqueta fica inteira
+              numa linha (Fixly 16, item 6) */}
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-ink">
               <CategoryIcon slug={activeCat?.slug} className="h-6 w-6" />
             </div>
-            <div>
-              <p className="font-semibold text-ink">{activeCat?.name ?? "Serviço"} em andamento</p>
-              <p className="text-sm text-gray">{active.description}</p>
+            <div className="min-w-0">
+              <p className="font-semibold text-ink leading-snug text-balance">{activeCat?.name ?? "Serviço"} em andamento</p>
+              <p className="text-sm text-gray truncate">{active.description}</p>
             </div>
           </div>
-          <div className="text-right">
+          <div className="flex shrink-0 flex-col items-end">
             <Badge status={active.status} />
             {active.estimated_price && (
               <p className="text-sm text-ink font-semibold mt-1">{brl(active.estimated_price)}</p>

@@ -43,6 +43,36 @@ body {
   font-family: var(--font-sans);
 }
 
+/*
+ * TIPOGRAFIA QUE NÃO QUEBRA FEIO (Fixly 16, item 10)
+ *
+ * Regras de base — na camada `base`, então qualquer utilitário da tela
+ * (`whitespace-normal`, `text-pretty`…) ainda vence quando precisar.
+ *
+ *  • Pílula/etiqueta (`inline-flex rounded-full`) e botão (`button.inline-flex`)
+ *    NUNCA quebram linha: "Proposta / recebida", "A / caminho", "Novo / ticket"
+ *    em 3 linhas eram todos o mesmo defeito — o flex do pai espremia o rótulo.
+ *  • Títulos equilibram as linhas (`balance`): nada de uma palavra sozinha
+ *    embaixo. Parágrafos evitam viúva (`pretty`).
+ *  • Palavra longa demais para a caixa quebra na SÍLABA (hifenização pt-BR,
+ *    o <html> tem lang="pt-BR"), nunca no meio da letra nem para fora.
+ */
+@layer base {
+  :where(.inline-flex.rounded-full, button.inline-flex, [role="tab"]) {
+    white-space: nowrap;
+  }
+  :where(h1, h2, h3, h4) {
+    text-wrap: balance;
+  }
+  :where(p, li, dd, label) {
+    text-wrap: pretty;
+  }
+  :where(button, label, [role="radio"], [role="checkbox"]) {
+    hyphens: manual;
+    overflow-wrap: break-word;
+  }
+}
+
 /* Esconde a barra de rolagem em carrosséis mantendo o scroll */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

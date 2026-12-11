@@ -171,12 +171,22 @@ export function Calendario({
               </button>
             ))}
           </div>
+          {/*
+            Fixly 16, item 11: "o Hoje não funciona". Funcionava — mas quem já
+            está no período de hoje clicava e nada mudava na tela. Agora ele
+            fica apagado quando já se está em hoje, e ao voltar rola até o dia.
+          */}
           <button
             onClick={() => {
               setRef(hoje);
               setSelecionado(hoje);
+              requestAnimationFrame(() =>
+                document.querySelector(`[data-dia="${hoje}"]`)?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" }),
+              );
             }}
-            className="h-9 px-3 rounded-lg border border-black/10 text-sm font-medium"
+            disabled={hoje >= de && hoje <= ate && selecionado === hoje}
+            aria-label="Voltar para hoje"
+            className="h-9 px-3 rounded-lg border border-black/10 text-sm font-medium transition hover:bg-black/[0.04] disabled:opacity-40 disabled:hover:bg-transparent"
           >
             Hoje
           </button>
@@ -220,6 +230,7 @@ export function Calendario({
                 return (
                   <button
                     key={ymd}
+                    data-dia={ymd}
                     onClick={() => !segurou.current && setSelecionado(ymd)}
                     onPointerDown={() => aoPressionar(ymd)}
                     onPointerUp={aoSoltar}
@@ -266,7 +277,7 @@ export function Calendario({
               <div className="grid grid-cols-[40px_repeat(7,1fr)] border-b border-black/5 text-center text-[11px] py-1.5">
                 <span />
                 {semana.map((ymd) => (
-                  <button key={ymd} onClick={() => setSelecionado(ymd)} className={`font-semibold ${ymd === hoje ? "text-primary-dark" : "text-gray"}`}>
+                  <button key={ymd} data-dia={ymd} onClick={() => setSelecionado(ymd)} className={`font-semibold ${ymd === hoje ? "text-primary-dark" : "text-gray"}`}>
                     {SEMANA[diaSemana(ymd)]} {Number(ymd.slice(8))}
                     {bloqueados.has(ymd) && <Ban className="inline h-3 w-3 ml-0.5 text-gray-light" />}
                   </button>
@@ -283,6 +294,7 @@ export function Calendario({
                 {semana.map((ymd) => (
                   <div
                     key={ymd}
+                    data-dia={ymd}
                     className={`relative border-l border-black/[0.05] ${bloqueados.has(ymd) ? "bg-black/[0.04]" : ""}`}
                     style={{
                       backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${PX_HORA - 1}px, rgba(0,0,0,0.05) ${PX_HORA - 1}px, rgba(0,0,0,0.05) ${PX_HORA}px)`,

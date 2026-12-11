@@ -2,6 +2,20 @@
 
 Ordem cronológica das grandes entregas. Detalhe fino está no `git log`.
 
+## v19 — Rodada *Fixly 16* (migração 0047) — pronta em 11/12/2026, NÃO publicada
+
+Detalhe em `docs/13-rodada-fixly-16.md`. Resumo: varredura automática de quebras de texto
+em 36 telas a 390 px (34 achados → 0) com regras de base (pílula e botão não quebram,
+títulos equilibrados, pares de botões empilham no celular) e chip de categoria único;
+Selo do perfil em 2 linhas; troféus em card "Ver premiações do perfil" com 2 destaques
+escolhidos em Conquistas + página com todos; prestador adiciona/remove funções no Perfil;
+parcelas sempre visíveis no cartão; "Cadastre-se" do site vai à escolha de perfil; "Hoje"
+do calendário com retorno visível. **Jurídico**: os 4 documentos validados viraram páginas
+`/legal` (convertidos do PDF, palavra por palavra), aceite no cadastro carimbado no servidor
+(IP, dispositivo, versão) em `aceites_legais`, re-aceite em mudança de versão, resumo da
+contratação antes de pagar, links no rodapé, Perfil, cancelamento e Selo. Conferência
+termos × app (item 7) com 24 pontos.
+
 ## v18 — Rodada *Fixly 15* (migração 0045) — pronta em 09/12/2026, NÃO publicada
 
 Detalhe e plano do Stripe em `docs/12-rodada-fixly-15.md`. Resumo: vídeo do portfólio voltou a

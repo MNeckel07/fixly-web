@@ -6,8 +6,10 @@ import { ProfileCard } from "@/components/shell/ProfileCard";
 import { ProfileEditor } from "@/components/shell/ProfileEditor";
 import { ServiceAreaEditor } from "@/components/prestador/ServiceAreaEditor";
 import { ChangePassword } from "@/components/shell/ChangePassword";
+import { CardTermos } from "@/components/legal/CardTermos";
 import { DeleteAccount } from "@/components/shell/DeleteAccount";
 import { MinhasAvaliacoes, type AvaliacaoRecebida } from "@/components/prestador/MinhasAvaliacoes";
+import { MinhasFuncoes } from "@/components/prestador/MinhasFuncoes";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +50,16 @@ export default async function PerfilPrestador() {
     };
   });
 
+  // Fixly 16, item 4: serviços que ele faz (mesma fonte da vitrine e do dispatch)
+  const [{ data: cats }, { data: pcs }] = await Promise.all([
+    supabase.from("service_categories").select("id, name, slug").order("name"),
+    supabase.from("provider_categories").select("category_id").eq("provider_id", profile.id),
+  ]);
+  const categorias = (cats ?? []) as { id: string; name: string; slug: string }[];
+  const minhasCats = [
+    ...new Set([...(pcs ?? []).map((r) => r.category_id as string), ...(profile.category_id ? [profile.category_id] : [])]),
+  ];
+
   return (
     <div>
       <ProfileCard profile={profile} />
@@ -62,6 +74,7 @@ export default async function PerfilPrestador() {
           pix_key: profile.pix_key ?? "",
         }}
       />
+      <MinhasFuncoes categorias={categorias} iniciais={minhasCats} />
       <ServiceAreaEditor
         profileId={profile.id}
         initialLat={profile.lat}
@@ -88,6 +101,7 @@ export default async function PerfilPrestador() {
 
       <MinhasAvaliacoes avaliacoes={avaliacoes} />
 
+      <CardTermos versao={profile.terms_version ?? null} aceitoEm={profile.terms_accepted_at ?? null} />
       <ChangePassword />
       <DeleteAccount />
     </div>

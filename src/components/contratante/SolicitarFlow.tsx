@@ -252,7 +252,11 @@ export function SolicitarFlow({
                 <p className="text-sm font-semibold text-ink flex items-center gap-1.5">
                   <Package className="h-4 w-4 text-primary-dark" /> E o material?
                 </p>
-                <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Material">
+                {/* Fixly 16, item 5: a 390 px cada botão tem ~95 px. Fonte 12px,
+                    respiro lateral e quebra EQUILIBRADA (text-balance): "Já tenho /
+                    o material", "Profissional / traz" — nunca "A" sozinho em cima;
+                    "A combinar" vai com espaço inquebrável e fica numa linha só. */}
+                <div className="mt-2 grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Material">
                   {MATERIAL_OPCOES.map((o) => (
                     <button
                       key={o.valor}
@@ -260,13 +264,13 @@ export function SolicitarFlow({
                       role="radio"
                       aria-checked={material === o.valor}
                       onClick={() => setMaterial(o.valor)}
-                      className={`min-h-10 px-2 py-2 rounded-lg text-[13px] font-semibold leading-tight border transition ${
+                      className={`min-h-11 px-1.5 py-1.5 rounded-lg text-[12px] font-semibold leading-[1.2] text-balance border transition ${
                         material === o.valor
                           ? "border-ink bg-ink text-white"
                           : "border-black/10 bg-white text-ink hover:border-primary"
                       }`}
                     >
-                      {o.rotulo}
+                      {o.rotulo.replace(/^A /, "A\u00a0")}
                     </button>
                   ))}
                 </div>
@@ -299,11 +303,13 @@ export function SolicitarFlow({
               </div>
             )}
             <div>
-              <div className="flex items-center justify-between">
+              {/* flex-wrap: se não couber lado a lado, o atalho desce inteiro
+                  em vez de virar 3 linhas espremidas (Fixly 16, item 10) */}
+              <div className="flex flex-wrap items-center justify-between gap-x-3">
                 <Label>Onde será o serviço?</Label>
                 {hasCadastro && (
                   <button type="button" onClick={useCadastroAddress} className="inline-flex items-center gap-1 text-xs font-medium text-primary-dark hover:underline mb-1.5">
-                    <MapPin className="h-3.5 w-3.5" /> Usar endereço de cadastro
+                    <MapPin className="h-3.5 w-3.5" /> Endereço do cadastro
                   </button>
                 )}
               </div>
@@ -338,7 +344,9 @@ export function SolicitarFlow({
               <Input value={complement} onChange={(e) => setComplement(e.target.value)} placeholder="Ex.: Apto 42, bloco B (ou 'casa')" />
             </div>
             {error && <p className="text-sm text-danger">{error}</p>}
-            <div className="flex gap-2">
+            {/* celular: ação principal inteira em cima, "trocar" embaixo —
+                lado a lado o rótulo longo não cabe em 390 px (Fixly 16) */}
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
               {podeTrocarServico && <Button variant="ghost" onClick={() => setStep("categoria")}>← Trocar serviço</Button>}
               <Button fullWidth loading={busy} onClick={submit}>
                 {provider

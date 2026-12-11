@@ -46,7 +46,10 @@ export function Badge({ status, count }: { status: string; count?: number }) {
     status === "proposta_enviada" && (count ?? 0) > 1 ? `Propostas recebidas (${count})` : base;
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${tone}`}
+      // Fixly 16, item 6: dentro de um flex o selo encolhia e quebrava em 2
+      // linhas ("Proposta / recebida"), alinhado à direita. Etiqueta nunca
+      // quebra nem encolhe: tem o tamanho do texto.
+      className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] sm:text-xs font-semibold leading-none ${tone}`}
     >
       {label}
     </span>

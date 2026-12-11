@@ -58,7 +58,7 @@ export function DeleteAccount() {
       </label>
       <Input value={texto} onChange={(e) => setTexto(e.target.value)} autoComplete="off" />
       {error && <p className="text-sm text-danger mt-2">{error}</p>}
-      <div className="flex gap-2 mt-4">
+      <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row">
         <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>Voltar</Button>
         <Button
           variant="danger"

@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { anosDesde } from "@/lib/trofeus";
 import { meusTrofeus } from "@/lib/trofeusServidor";
 import { VitrineDeTrofeus } from "@/components/trofeus/VitrineDeTrofeus";
+import { EscolherDestaques } from "@/components/trofeus/EscolherDestaques";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Conquistas" };
@@ -21,6 +22,9 @@ export default async function ConquistasPage() {
       </Link>
       <h1 className="mb-5 text-2xl font-bold text-ink">Conquistas</h1>
       <VitrineDeTrofeus ganhos={ganhos} servicos={servicos} anos={anosDesde(aprovadoEm)} />
+      <div className="mt-6">
+        <EscolherDestaques ganhos={ganhos} />
+      </div>
     </div>
   );
 }

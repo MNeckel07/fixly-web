@@ -6,6 +6,7 @@ import { createEscrowCharge, releaseEscrow, releaseAdvance, refundCharge, fetchC
 import { currentCustomerId, saveCard } from "@/app/(app)/app/contratante/cards.actions";
 import { notifySealChanges } from "@/app/(app)/app/notify.actions";
 import { revalidatePath } from "next/cache";
+import { registrarAceite } from "@/app/(app)/legal/aceite.actions";
 import { paymentBreakdown, settlementDate, providerNet, type PayMethod, type PaymentBreakdown } from "@/lib/pricing";
 import {
   contaDoCancelamento,
@@ -117,6 +118,10 @@ export async function processPayment(
     .eq("id", requestId)
     .single();
   if (!req || req.client_id !== user.id) return { ok: false, error: "Pedido inválido" };
+
+  // Fixly 16: o resumo da contratação (ResumoContratacao) foi exibido e a
+  // pessoa apertou "Pagar" — registra o aceite com o pedido. Nunca bloqueia.
+  await registrarAceite("contratacao", requestId).catch((e) => console.error("[aceite] contratação:", e));
 
   const admin = createAdminClient();
 
@@ -1069,6 +1074,7 @@ export async function confirmWalletPayment(
     .eq("id", requestId)
     .maybeSingle();
   if (!req || req.client_id !== user.id) return { ok: false, error: "Pedido inválido" };
+  await registrarAceite("contratacao", requestId).catch((e) => console.error("[aceite] contratação:", e));
 
   const { getStripePaymentIntent } = await import("@/lib/stripe");
   let pi;
