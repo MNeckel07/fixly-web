@@ -48,8 +48,8 @@ export function ResumoContratacao({
         </>
       ) : (
         <>
-          Cancelar após o aceite do profissional retém <b>30%</b>; após o deslocamento, <b>50%</b>. Direito de
-          arrependimento: 7 dias, com reembolso integral se o serviço não tiver começado.
+          Cancelar antes do aceite: reembolso integral. Após o aceite do profissional, retém <b>30%</b>; após o
+          deslocamento, <b>50%</b> — inclusive dentro dos 7 dias de arrependimento.
         </>
       ),
       href: urgente ? linkItem("cancelamento", "6") : linkItem("cancelamento", "2"),

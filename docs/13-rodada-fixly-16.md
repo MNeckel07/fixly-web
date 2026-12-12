@@ -79,7 +79,7 @@ Legenda: ✅ bate · ⚠️ parcial · ❌ o app não faz. Recomendação: **T**
 
 | documento / item | o documento diz | o app hoje | rec. |
 |---|---|---|---|
-| Cancelamento 2 — arrependimento | 7 dias, reembolso **integral** se o serviço não começou (CDC 49) | retém 30% logo após o aceite, mesmo dentro dos 7 dias | 🔴 **A** — é lei; ajustar `lib/cancellation.ts` (etapa "após aceite" dentro de 7 dias e sem início = 0%) |
+| Cancelamento 2 — arrependimento | 7 dias, reembolso **integral** se o serviço não começou (CDC 49) | retém 30% logo após o aceite, mesmo dentro dos 7 dias | ✅ **T** — DONO decidiu em 12/12: muda o termo, mantém 30%. Item 2 reescrito (reembolso integral só antes do aceite; depois, retenções do item 3, em negrito). ⚠️ CDC 49 não se renuncia por contrato (art. 51): advogado valida o texto novo antes da vigência e atualiza o .docx/PDF de origem |
 | Cancelamento 5.1 — no-show do cliente | devida "a taxa de deslocamento" | a taxa acabou (0039); o app retém 30% | **T** — trocar por "30% do valor do Serviço" |
 | Cancelamento 3.3 | 50% "ou a taxa de deslocamento, o que for maior" | 50% | ✅ (taxa = 0) — **T** opcional: tirar a menção à taxa |
 | Cancelamento 6 — Express | 5 min grátis | 5 min | ✅ |
