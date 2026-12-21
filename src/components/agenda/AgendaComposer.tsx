@@ -17,6 +17,7 @@ import {
   somaDias,
   tituloSugerido,
 } from "@/lib/agenda";
+import { choqueCom, intervaloDe, type Intervalo } from "@/lib/agendaConflito";
 import { horariosOcupados, proporDatas, salvarLembretes } from "@/app/(app)/app/agenda.actions";
 import { notifyNewMessage } from "@/app/(app)/app/notify.actions";
 import { dadosDoPedido, type DadosDoPedido } from "./dadosDoPedido";
@@ -72,7 +73,7 @@ export function AgendaComposer({
   const [lembretes, setLembretes] = useState<number[]>(LEMBRETES_PADRAO);
   const [editandoLembretes, setEditandoLembretes] = useState(false);
   const [bloqueados, setBloqueados] = useState<Set<string>>(new Set());
-  const [ocupados, setOcupados] = useState<{ inicio: number; fim: number }[]>([]);
+  const [ocupados, setOcupados] = useState<(Intervalo & { meu: boolean })[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -87,7 +88,7 @@ export function AgendaComposer({
       setPedido(dados);
       setTitulo((t) => t || tituloSugerido(dados.descricao, dados.categoria));
       setBloqueados(new Set(agenda.bloqueados ?? []));
-      setOcupados((agenda.ocupados ?? []).map((o) => ({ inicio: new Date(o.inicio).getTime(), fim: new Date(o.fim).getTime() })));
+      setOcupados((agenda.ocupados ?? []).map((o) => ({ inicio: new Date(o.inicio).getTime(), fim: new Date(o.fim).getTime(), meu: o.meu })));
     })();
     return () => {
       vivo = false;
@@ -97,17 +98,22 @@ export function AgendaComposer({
   const hoje = partesBR(new Date()).ymd;
   const avisos = useMemo(
     () =>
-      linhas.map((l) => {
+      linhas.map((l, i) => {
+        if (!l.ymd || !l.hm) return "Escolha o dia e o horário.";
         if (l.ymd < hoje) return "Este dia já passou.";
         if (bloqueados.has(l.ymd)) return souPrestador ? "Você marcou este dia como indisponível." : "O profissional não atende neste dia.";
-        // "só dá para marcar data quando não tiver nada marcado" (Fixly 15)
-        const a = new Date(isoDeBR(l.ymd, l.hm)).getTime();
-        const b = a + l.dur * 60_000;
-        const choque = ocupados.find((o) => a < o.fim && o.inicio < b);
+        // nem o profissional nem o cliente podem ter dois serviços no mesmo horário
+        const alvo = intervaloDe(isoDeBR(l.ymd, l.hm), l.dur);
+        const repetido = linhas.findIndex(
+          (o, j) => j < i && o.ymd && o.hm && choqueCom(alvo, [intervaloDe(isoDeBR(o.ymd, o.hm), o.dur)]),
+        );
+        if (repetido >= 0) return `Mesmo horário do dia ${repetido + 1}.`;
+        const choque = choqueCom(alvo, ocupados);
         if (choque) {
           const ini = new Date(choque.inicio).toISOString();
           const faixa = faixaHorario(ini, Math.round((choque.fim - choque.inicio) / 60_000));
-          return souPrestador ? `Você já tem um serviço das ${faixa} neste dia.` : `O profissional já está ocupado das ${faixa}.`;
+          const quem = choque.meu ? "Você" : souPrestador ? "O cliente" : "O profissional";
+          return `${quem} já tem um serviço nesse horário (${faixa}).`;
         }
         return "";
       }),
@@ -251,7 +257,7 @@ export function AgendaComposer({
                 </select>
               </div>
               <p className="mt-1.5 text-xs text-gray">
-                {faixaHorario(isoDeBR(l.ymd, l.hm), l.dur)} · {rotuloDuracao(l.dur)}
+                {l.ymd && l.hm ? `${faixaHorario(isoDeBR(l.ymd, l.hm), l.dur)} · ` : ""}{rotuloDuracao(l.dur)}
               </p>
               {avisos[i] && (
                 <p className="mt-1.5 text-xs text-danger inline-flex items-center gap-1">

@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, Ban, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { brl } from "@/lib/pricing";
 import { COR_STATUS, horaCurta, partesBR, somaDias, type StatusAgenda } from "@/lib/agenda";
+import { intervaloDe, ladoALado } from "@/lib/agendaConflito";
 import { AgendaCard } from "./AgendaCard";
 
 export type EventoCalendario = {
@@ -23,6 +24,8 @@ const SEMANA = ["D", "S", "T", "Q", "Q", "S", "S"];
 const HORA_INI = 6;
 const HORA_FIM = 22;
 const PX_HORA = 44;
+/** Largura mínima de um serviço na Semana — abaixo disso o nome não dá para ler. */
+const PX_FAIXA = 74;
 
 /** Dia da semana (0 = domingo) de um "YYYY-MM-DD", sem depender do fuso do aparelho. */
 const diaSemana = (ymd: string) => new Date(`${ymd}T12:00:00Z`).getUTCDay();
@@ -82,6 +85,13 @@ export function Calendario({
     return m;
   }, [eventos]);
 
+  // serviços no mesmo horário ficam lado a lado (Fixly 16 – Pendências, item 2)
+  const faixasDoDia = useMemo(() => {
+    const m = new Map<string, ReturnType<typeof ladoALado>>();
+    for (const [ymd, l] of porDia) m.set(ymd, ladoALado(l.map((x) => intervaloDe(x.inicio, x.duracaoMin))));
+    return m;
+  }, [porDia]);
+
   // período exibido
   const [ano, mes] = ref.split("-").map(Number);
   const inicioMes = `${ano}-${String(mes).padStart(2, "0")}-01`;
@@ -89,6 +99,9 @@ export function Calendario({
   const fimMes = `${ano}-${String(mes).padStart(2, "0")}-${String(ultimoDia).padStart(2, "0")}`;
   const inicioSemana = somaDias(ref, -diaSemana(ref));
   const semana = Array.from({ length: 7 }, (_, i) => somaDias(inicioSemana, i));
+  // o dia com serviços lado a lado ALARGA (a grade já rola para o lado)
+  const paralelos = semana.map((ymd) => Math.max(1, ...(faixasDoDia.get(ymd) ?? []).map((f) => f.colunas)));
+  const gradeSemana = `40px ${paralelos.map((n) => `minmax(${n * PX_FAIXA}px, ${n}fr)`).join(" ")}`;
   const [de, ate] = visao === "mes" ? [inicioMes, fimMes] : [semana[0], semana[6]];
 
   const previsto = eventos
@@ -138,7 +151,8 @@ export function Calendario({
   };
 
   // arrastar para o lado muda de período
-  const toque = useRef<number | null>(null);
+  const toque = useRef<{ x: number; rolagem: number } | null>(null);
+  const rolagemSemana = useRef<HTMLDivElement>(null);
 
   const listaDoDia = selecionado ? porDia.get(selecionado) ?? [] : [];
 
@@ -198,11 +212,14 @@ export function Calendario({
       </p>
 
       <div
-        onTouchStart={(e) => (toque.current = e.touches[0].clientX)}
+        onTouchStart={(e) => (toque.current = { x: e.touches[0].clientX, rolagem: rolagemSemana.current?.scrollLeft ?? 0 })}
         onTouchEnd={(e) => {
           if (toque.current == null) return;
-          const dx = e.changedTouches[0].clientX - toque.current;
+          const dx = e.changedTouches[0].clientX - toque.current.x;
+          // o dedo estava rolando a grade, não trocando de semana
+          const rolou = Math.abs((rolagemSemana.current?.scrollLeft ?? 0) - toque.current.rolagem) > 4;
           toque.current = null;
+          if (rolou) return;
           if (Math.abs(dx) > 60) navegar(dx < 0 ? 1 : -1);
         }}
         className="bg-white rounded-2xl border border-black/5 overflow-hidden select-none"
@@ -272,9 +289,9 @@ export function Calendario({
             </div>
           </>
         ) : (
-          <div className="overflow-x-auto">
-            <div className="min-w-[560px]">
-              <div className="grid grid-cols-[40px_repeat(7,1fr)] border-b border-black/5 text-center text-[11px] py-1.5">
+          <div ref={rolagemSemana} className="overflow-x-auto">
+            <div className="min-w-max">
+              <div className="grid border-b border-black/5 text-center text-[11px] py-1.5" style={{ gridTemplateColumns: gradeSemana }}>
                 <span />
                 {semana.map((ymd) => (
                   <button key={ymd} data-dia={ymd} onClick={() => setSelecionado(ymd)} className={`font-semibold ${ymd === hoje ? "text-primary-dark" : "text-gray"}`}>
@@ -283,7 +300,7 @@ export function Calendario({
                   </button>
                 ))}
               </div>
-              <div className="relative grid grid-cols-[40px_repeat(7,1fr)]" style={{ height: (HORA_FIM - HORA_INI) * PX_HORA }}>
+              <div className="relative grid" style={{ gridTemplateColumns: gradeSemana, height: (HORA_FIM - HORA_INI) * PX_HORA }}>
                 <div>
                   {Array.from({ length: HORA_FIM - HORA_INI }, (_, i) => (
                     <span key={i} className="block text-[10px] text-gray-light text-right pr-1.5" style={{ height: PX_HORA }}>
@@ -300,7 +317,8 @@ export function Calendario({
                       backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${PX_HORA - 1}px, rgba(0,0,0,0.05) ${PX_HORA - 1}px, rgba(0,0,0,0.05) ${PX_HORA}px)`,
                     }}
                   >
-                    {(porDia.get(ymd) ?? []).map(({ ev, inicio, duracaoMin }) => {
+                    {(porDia.get(ymd) ?? []).map(({ ev, inicio, duracaoMin }, i) => {
+                      const { coluna, colunas } = faixasDoDia.get(ymd)![i];
                       const p = partesBR(inicio);
                       const topo = Math.max(0, (p.h + p.m / 60 - HORA_INI) * PX_HORA);
                       const alt = Math.max(22, (duracaoMin / 60) * PX_HORA);
@@ -309,11 +327,16 @@ export function Calendario({
                         <button
                           key={`${ev.id}-${inicio}`}
                           onClick={() => setAberto(ev)}
-                          className={`absolute left-0.5 right-0.5 rounded-md px-1 py-0.5 text-left text-[10.5px] leading-tight overflow-hidden ${cor.fundo} ${cor.texto}`}
-                          style={{ top: topo, height: alt }}
+                          className={`absolute flex flex-col items-start justify-start break-words rounded-md px-1 py-0.5 text-left text-[10.5px] leading-tight overflow-hidden ${cor.fundo} ${cor.texto}`}
+                          style={{
+                            top: topo,
+                            height: alt,
+                            left: `calc(${(coluna * 100) / colunas}% + 2px)`,
+                            width: `calc(${100 / colunas}% - 4px)`,
+                          }}
                         >
                           <b className="block">{horaCurta(inicio)}</b>
-                          {ev.titulo}
+                          <span className="max-w-full">{ev.titulo}</span>
                         </button>
                       );
                     })}

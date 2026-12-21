@@ -392,7 +392,7 @@ export function CardForm({
             parcelas.map((p) => (
               <option key={p.installments} value={p.installments}>
                 {p.installments}x de {brlCard(p.installment_amount)}
-                {p.installments === 1 ? " (à vista)" : p.installment_rate > 0 ? ` · total ${brlCard(p.total_amount)}` : " sem juros"}
+                {p.installments === 1 ? " (à vista)" : ` · total ${brlCard(p.total_amount)}${p.installment_rate > 0 ? "" : " (sem juros)"}`}
               </option>
             ))
           )}

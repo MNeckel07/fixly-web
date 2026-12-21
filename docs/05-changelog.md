@@ -2,6 +2,12 @@
 
 Ordem cronológica das grandes entregas. Detalhe fino está no `git log`.
 
+## v20 — *Fixly 16 – Pendências* (migração 0048) — no ar em 21/12/2026
+
+Detalhe em `docs/14-fixly-16-pendencias.md`. Troféus passam a usar o mesmo número de serviços do
+perfil; "Destaque no perfil" sempre visível; conflito de horário conferido nas duas agendas e
+serviços simultâneos lado a lado; total em todas as parcelas; cartão da carteira redesenhado.
+
 ## v19 — Rodada *Fixly 16* (migração 0047) — pronta em 11/12/2026, NÃO publicada
 
 Detalhe em `docs/13-rodada-fixly-16.md`. Resumo: varredura automática de quebras de texto

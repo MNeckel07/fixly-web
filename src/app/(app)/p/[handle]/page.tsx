@@ -222,6 +222,7 @@ export default async function ProfilerPublicPage({ params }: { params: Promise<{
               ratingLabel={rep.label}
               jobsDone={prov.jobs_done ?? 0}
               wallet={walletDisponivel()}
+              autonomo
             />
             {avatarUrl && (
               // pré-carrega o avatar para o canvas do cartão poder desenhá-lo (mesmo host, CORS ok)

@@ -15,10 +15,13 @@ export function VitrineDeTrofeus({
   ganhos,
   servicos,
   anos,
+  children,
 }: {
   ganhos: { trofeu_id: string; conquistado_em: string }[];
   servicos: number;
   anos: number;
+  /** entra entre o progresso e as prateleiras (o "Destaque no perfil") */
+  children?: React.ReactNode;
 }) {
   const quando = new Map(ganhos.map((g) => [g.trofeu_id, g.conquistado_em]));
   const ganhosSet = new Set(quando.keys());
@@ -58,6 +61,8 @@ export function VitrineDeTrofeus({
           );
         })}
       </div>
+
+      {children}
 
       {/* a vitrine */}
       {SERIES.map((s) => {

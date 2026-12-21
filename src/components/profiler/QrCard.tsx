@@ -19,7 +19,18 @@ type Props = {
    * Empreiteiro não tem cartão de carteira — a rota lê o perfil do profissional.
    */
   wallet?: { apple: boolean; google: boolean };
+  /** cartão de PESSOA: leva "Profissional autônomo" (não é equipe do Fixly). Empresa não. */
+  autonomo?: boolean;
 };
+
+type Aparelho = "iphone" | "android" | "outro";
+function aparelhoAtual(): Aparelho {
+  const ua = navigator.userAgent;
+  if (/android/i.test(ua)) return "android";
+  // iPad moderno se apresenta como Mac, mas tem toque
+  if (/iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return "iphone";
+  return "outro";
+}
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -44,11 +55,17 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 const INK = "#1F2329";
 const AMBER = "#FFC107";
 
-export function QrCard({ url, name, handle, category, headline, avatarUrl, elite, ratingLabel, jobsDone, wallet }: Props) {
+export function QrCard({ url, name, handle, category, headline, avatarUrl, elite, ratingLabel, jobsDone, wallet, autonomo }: Props) {
   const [open, setOpen] = useState(false);
   const [qr, setQr] = useState<string>("");
   const [rendering, setRendering] = useState(false);
   const previewRef = useRef<HTMLCanvasElement>(null);
+  // cada celular só abre a carteira dele; no computador aparecem as duas
+  const aparelho: Aparelho = open ? aparelhoAtual() : "outro";
+  const carteiras = [
+    { id: "apple", nome: "Apple Wallet", on: !!wallet?.apple && aparelho !== "android" },
+    { id: "google", nome: "Google Wallet", on: !!wallet?.google && aparelho !== "iphone" },
+  ].filter((c) => c.on);
 
   useEffect(() => {
     if (!open) return;
@@ -198,6 +215,12 @@ export function QrCard({ url, name, handle, category, headline, avatarUrl, elite
       ctx.fillText(rt, sx, sy);
     }
 
+    if (autonomo) {
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.font = "400 20px Poppins, system-ui, sans-serif";
+      ctx.fillText("Profissional autônomo", padX, sy + 42);
+    }
+
     // QR (rodapé-direita) com fundo branco arredondado + chamada
     const qs = 176, qx = W - padX - qs, qy = H - 72 - qs;
     roundRect(ctx, qx - 12, qy - 12, qs + 24, qs + 24, 18);
@@ -231,7 +254,7 @@ export function QrCard({ url, name, handle, category, headline, avatarUrl, elite
     });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, qr, avatarUrl, headline, elite, ratingLabel, jobsDone]);
+  }, [open, qr, avatarUrl, headline, elite, ratingLabel, jobsDone, autonomo]);
 
   async function download() {
     const c = await buildCard();
@@ -284,24 +307,18 @@ export function QrCard({ url, name, handle, category, headline, avatarUrl, elite
 
             {/* Guardar no celular: o mesmo cartão, dentro da carteira do
                 aparelho — abre com um toque e sobrevive à troca de celular. */}
-            {(wallet?.apple || wallet?.google) && (
+            {carteiras.length > 0 && (
               <div className="flex flex-wrap gap-2 mt-3">
-                {wallet?.apple && (
+                {carteiras.map((c) => (
                   <a
-                    href={`/api/carteira/apple?handle=${encodeURIComponent(handle)}`}
-                    className="flex-1 min-w-[10rem] inline-flex items-center justify-center gap-2 rounded-xl bg-white text-ink h-11 font-medium hover:bg-white/90"
+                    key={c.id}
+                    href={`/api/carteira/${c.id}?handle=${encodeURIComponent(handle)}`}
+                    aria-label={`Adicionar à Carteira (${c.nome})`}
+                    className="flex-1 min-w-[10rem] inline-flex items-center justify-center gap-2 rounded-xl bg-primary text-ink h-11 font-semibold hover:bg-primary-dark"
                   >
-                    <Wallet className="h-4 w-4" /> Apple Wallet
+                    <Wallet className="h-4 w-4" /> {carteiras.length === 1 ? "Adicionar à Carteira" : c.nome}
                   </a>
-                )}
-                {wallet?.google && (
-                  <a
-                    href={`/api/carteira/google?handle=${encodeURIComponent(handle)}`}
-                    className="flex-1 min-w-[10rem] inline-flex items-center justify-center gap-2 rounded-xl bg-white text-ink h-11 font-medium hover:bg-white/90"
-                  >
-                    <Wallet className="h-4 w-4" /> Carteira do Google
-                  </a>
-                )}
+                ))}
               </div>
             )}
 

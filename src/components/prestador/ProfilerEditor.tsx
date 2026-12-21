@@ -336,6 +336,7 @@ export function ProfilerEditor({
               ratingLabel={ratingLabel}
               jobsDone={jobsDone}
               wallet={wallet}
+              autonomo
             />
           ) : (
             <p className="inline-flex items-center gap-1.5 text-sm text-warning">

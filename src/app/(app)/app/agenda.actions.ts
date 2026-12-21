@@ -2,6 +2,7 @@
 
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { LEMBRETE_OPCOES, partesBR, rotuloDia, rotuloDuracao } from "@/lib/agenda";
+import { choqueCom, intervaloDe, sobrepoe, type Intervalo } from "@/lib/agendaConflito";
 import { notificar } from "@/lib/notificacoes";
 
 /**
@@ -65,36 +66,70 @@ function validarDias(dias: DiaEntrada[]): { ok: true; dias: DiaEntrada[] } | { o
     limpos.push({ inicio: new Date(t).toISOString(), duracaoMin: dur });
   }
   limpos.sort((a, b) => a.inicio.localeCompare(b.inicio));
+  for (let i = 1; i < limpos.length; i++) {
+    const [a, b] = [limpos[i - 1], limpos[i]];
+    if (sobrepoe(intervaloDe(a.inicio, a.duracaoMin), intervaloDe(b.inicio, b.duracaoMin))) {
+      return { ok: false, error: `${rotuloDia(a.inicio)} e ${rotuloDia(b.inicio)} estão no mesmo horário.` };
+    }
+  }
   return { ok: true, dias: limpos };
 }
 
-type Intervalo = { inicio: number; fim: number };
+type Ponta = "provider_id" | "client_id";
+type Admin = ReturnType<typeof createAdminClient>;
 
-/** Compromissos VIVOS do profissional em OUTROS pedidos (para não marcar dois serviços no mesmo horário). */
-async function compromissosDoProfissional(
-  admin: ReturnType<typeof createAdminClient>,
-  providerId: string,
+/**
+ * Horários já tomados de UMA pessoa em OUTROS pedidos — vale para as duas
+ * pontas. Até o Fixly 16 só o profissional era conferido, e o cliente marcava
+ * dois serviços no mesmo horário (Pendências, item 2).
+ *
+ * ⚠️ Falha de leitura LANÇA: tratar erro como "agenda livre" deixaria passar
+ * justamente o que esta conferência existe para barrar.
+ */
+async function compromissosDe(
+  admin: Admin,
+  ponta: Ponta,
+  pessoaId: string,
   excetoRequestId: string,
   status: string[] = ["aguardando", "confirmado"],
 ): Promise<Intervalo[]> {
-  const { data } = await admin
+  const { data, error } = await admin
     .from("agendamento_dias")
-    .select("inicio, duracao_min, agendamento:agendamentos!inner(provider_id, status, request_id)")
-    .eq("agendamento.provider_id", providerId)
+    .select("inicio, duracao_min, agendamento:agendamentos!inner(provider_id, client_id, status, request_id, pedido:service_requests(status))")
+    .eq(`agendamento.${ponta}`, pessoaId)
     .in("agendamento.status", status)
     .neq("agendamento.request_id", excetoRequestId)
     .gte("inicio", new Date(Date.now() - 86_400_000).toISOString());
-  return ((data ?? []) as { inicio: string; duracao_min: number }[]).map((d) => {
-    const t = new Date(d.inicio).getTime();
-    return { inicio: t, fim: t + d.duracao_min * 60_000 };
-  });
+  if (error) throw new Error(`agenda de ${ponta}: ${error.message}`);
+  const um = <T,>(x: T | T[] | null | undefined) => (Array.isArray(x) ? x[0] : x);
+  return ((data ?? []) as any[])
+    // serviço já encerrado não ocupa mais o horário
+    .filter((d) => !["concluido", "cancelado"].includes(um<any>(um<any>(d.agendamento)?.pedido)?.status))
+    .map((d) => intervaloDe(d.inicio, d.duracao_min));
 }
 
-function conflito(dias: DiaEntrada[], ocupados: Intervalo[]): string | null {
+/** As duas agendas que uma data nova precisa respeitar. */
+async function agendaDosDois(admin: Admin, providerId: string, clientId: string, excetoRequestId: string, status?: string[]) {
+  const [profissional, cliente] = await Promise.all([
+    compromissosDe(admin, "provider_id", providerId, excetoRequestId, status),
+    compromissosDe(admin, "client_id", clientId, excetoRequestId, status),
+  ]);
+  return { profissional, cliente };
+}
+
+/** Mensagem do primeiro choque, dita para quem está marcando — ou null se está livre. */
+function mensagemDeChoque(
+  dias: DiaEntrada[],
+  agenda: { profissional: Intervalo[]; cliente: Intervalo[] },
+  souCliente: boolean,
+): string | null {
+  const [minha, dela, outro] = souCliente
+    ? [agenda.cliente, agenda.profissional, "O profissional"]
+    : [agenda.profissional, agenda.cliente, "O cliente"];
   for (const d of dias) {
-    const a = new Date(d.inicio).getTime();
-    const b = a + d.duracaoMin * 60_000;
-    if (ocupados.some((o) => a < o.fim && o.inicio < b)) return rotuloDia(d.inicio);
+    const alvo = intervaloDe(d.inicio, d.duracaoMin);
+    const quem = choqueCom(alvo, minha) ? "Você" : choqueCom(alvo, dela) ? outro : null;
+    if (quem) return `${quem} já tem um serviço nesse horário (${rotuloDia(d.inicio)}).`;
   }
   return null;
 }
@@ -133,25 +168,37 @@ async function papelNoPedido(
 }
 
 /**
- * Compromissos do profissional que o compositor mostra como OCUPADOS (só o
- * horário — nada de título, cliente ou endereço de outro serviço).
+ * Horários das DUAS pontas que o compositor mostra como ocupados (só o
+ * horário — nada de título, pessoa ou endereço de outro serviço). `meu` diz se
+ * o compromisso é de quem está marcando.
  */
 export async function horariosOcupados(
   requestId: string,
   providerId?: string,
-): Promise<{ ok: boolean; ocupados?: { inicio: string; fim: string }[]; bloqueados?: string[] }> {
+): Promise<{ ok: boolean; ocupados?: { inicio: string; fim: string; meu: boolean }[]; bloqueados?: string[] }> {
   const uid = await quemChama();
   if (!uid) return { ok: false };
   const admin = createAdminClient();
   const p = await papelNoPedido(admin, uid, requestId, providerId);
   if ("erro" in p) return { ok: false };
-  const [ocupados, { data: ind }] = await Promise.all([
-    compromissosDoProfissional(admin, p.providerId, requestId),
-    admin.from("agenda_indisponivel").select("dia").eq("provider_id", p.providerId).gte("dia", partesBR(new Date()).ymd),
-  ]);
+  let agenda;
+  try {
+    agenda = await agendaDosDois(admin, p.providerId, p.req.client_id, requestId);
+  } catch (e) {
+    // aqui é só o aviso antecipado; quem barra de verdade é o proporDatas
+    console.error("[agenda] horariosOcupados:", (e as Error).message);
+    return { ok: false };
+  }
+  const { data: ind } = await admin
+    .from("agenda_indisponivel")
+    .select("dia")
+    .eq("provider_id", p.providerId)
+    .gte("dia", partesBR(new Date()).ymd);
+  const saida = (l: Intervalo[], meu: boolean) =>
+    l.map((o) => ({ inicio: new Date(o.inicio).toISOString(), fim: new Date(o.fim).toISOString(), meu }));
   return {
     ok: true,
-    ocupados: ocupados.map((o) => ({ inicio: new Date(o.inicio).toISOString(), fim: new Date(o.fim).toISOString() })),
+    ocupados: [...saida(agenda.cliente, p.souCliente), ...saida(agenda.profissional, !p.souCliente)],
     bloqueados: ((ind ?? []) as { dia: string }[]).map((d) => d.dia),
   };
 }
@@ -187,6 +234,33 @@ export async function proporDatas(input: {
   if ("erro" in p) return { ok: false, error: p.erro };
   const { req, souCliente, providerId } = p;
 
+  // A agenda é conferida ANTES de abrir a conversa: data recusada não deixa rastro.
+  // dia que o profissional bloqueou
+  const ymds = [...new Set(v.dias.map((d) => partesBR(d.inicio).ymd))];
+  const { data: bloqueados } = await admin
+    .from("agenda_indisponivel")
+    .select("dia")
+    .eq("provider_id", providerId)
+    .in("dia", ymds);
+  if ((bloqueados ?? []).length > 0) {
+    const d = (bloqueados as { dia: string }[])[0].dia.split("-").reverse().slice(0, 2).join("/");
+    return {
+      ok: false,
+      error: souCliente
+        ? `O profissional não atende em ${d}. Escolha outro dia.`
+        : `Você marcou ${d} como indisponível. Libere o dia no Calendário ou escolha outro.`,
+    };
+  }
+
+  // "não deixar marcar serviços no mesmo horário" — nem de um lado, nem do outro
+  try {
+    const choque = mensagemDeChoque(v.dias, await agendaDosDois(admin, providerId, req.client_id, req.id), souCliente);
+    if (choque) return { ok: false, error: `${choque} Escolha outro horário.` };
+  } catch (e) {
+    console.error("[agenda] proporDatas:", (e as Error).message);
+    return { ok: false, error: "Não foi possível conferir a agenda. Tente de novo." };
+  }
+
   // a conversa do serviço com ESTE profissional
   let { data: conv } = await admin
     .from("conversations")
@@ -217,34 +291,6 @@ export async function proporDatas(input: {
   } else if ((conv.chat_status ?? "ativa") === "pendente") {
     // marcar data é aceitar conversar
     await admin.from("conversations").update({ chat_status: "ativa" }).eq("id", conv.id);
-  }
-
-  // dia que o profissional bloqueou
-  const ymds = [...new Set(v.dias.map((d) => partesBR(d.inicio).ymd))];
-  const { data: bloqueados } = await admin
-    .from("agenda_indisponivel")
-    .select("dia")
-    .eq("provider_id", providerId)
-    .in("dia", ymds);
-  if ((bloqueados ?? []).length > 0) {
-    const d = (bloqueados as { dia: string }[])[0].dia.split("-").reverse().slice(0, 2).join("/");
-    return {
-      ok: false,
-      error: souCliente
-        ? `O profissional não atende em ${d}. Escolha outro dia.`
-        : `Você marcou ${d} como indisponível. Libere o dia no Calendário ou escolha outro.`,
-    };
-  }
-
-  // "só dá para marcar data quando não tiver nada marcado" (Fixly 15, pág. 7)
-  const choque = conflito(v.dias, await compromissosDoProfissional(admin, providerId, req.id));
-  if (choque) {
-    return {
-      ok: false,
-      error: souCliente
-        ? `O profissional já tem um serviço marcado em ${choque}. Escolha outro horário.`
-        : `Você já tem um serviço marcado em ${choque}. Escolha outro horário.`,
-    };
   }
 
   // reagendar / outra data = substituir o vivo (o índice único só deixa um)
@@ -345,11 +391,17 @@ export async function responderDatas(
       return { ok: false, error: "Um dos dias já passou. Peça outra data." };
     }
     // outro serviço pode ter sido CONFIRMADO no mesmo horário enquanto este esperava
-    const choque = conflito(
-      ds.map((d) => ({ inicio: d.inicio, duracaoMin: d.duracao_min })),
-      await compromissosDoProfissional(admin, ag.provider_id, ag.request_id, ["confirmado"]),
-    );
-    if (choque) return { ok: false, error: `O profissional já tem outro serviço confirmado em ${choque}. Peça outra data.` };
+    try {
+      const choque = mensagemDeChoque(
+        ds.map((d) => ({ inicio: d.inicio, duracaoMin: d.duracao_min })),
+        await agendaDosDois(admin, ag.provider_id, ag.client_id, ag.request_id, ["confirmado"]),
+        uid === ag.client_id,
+      );
+      if (choque) return { ok: false, error: `${choque} Peça outra data.` };
+    } catch (e) {
+      console.error("[agenda] responderDatas:", (e as Error).message);
+      return { ok: false, error: "Não foi possível conferir a agenda. Tente de novo." };
+    }
 
     await admin
       .from("agendamentos")

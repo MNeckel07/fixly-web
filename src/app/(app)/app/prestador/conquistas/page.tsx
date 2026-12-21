@@ -21,10 +21,9 @@ export default async function ConquistasPage() {
         <ArrowLeft className="h-4 w-4" /> Profiler
       </Link>
       <h1 className="mb-5 text-2xl font-bold text-ink">Conquistas</h1>
-      <VitrineDeTrofeus ganhos={ganhos} servicos={servicos} anos={anosDesde(aprovadoEm)} />
-      <div className="mt-6">
+      <VitrineDeTrofeus ganhos={ganhos} servicos={servicos} anos={anosDesde(aprovadoEm)}>
         <EscolherDestaques ganhos={ganhos} />
-      </div>
+      </VitrineDeTrofeus>
     </div>
   );
 }

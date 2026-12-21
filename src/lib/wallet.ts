@@ -92,6 +92,12 @@ export function googleWalletSaveUrl(card: WalletCard): string {
               endItem: { firstValue: { fields: [{ fieldPath: "object.textModulesData['avaliacao']" }] } },
             },
           },
+          {
+            twoItems: {
+              startItem: { firstValue: { fields: [{ fieldPath: "object.textModulesData['vinculo']" }] } },
+              endItem: { firstValue: { fields: [{ fieldPath: "object.textModulesData['selo']" }] } },
+            },
+          },
         ],
       },
     },
@@ -101,7 +107,12 @@ export function googleWalletSaveUrl(card: WalletCard): string {
     id: objectId,
     classId,
     genericType: "GENERIC_TYPE_UNSPECIFIED",
-    hexBackgroundColor: "#FFC107",
+    // branco: o símbolo do Fixly é amarelo e sumia no fundo amarelo
+    hexBackgroundColor: "#FFFFFF",
+    heroImage: {
+      sourceUri: { uri: `${appUrl}/carteira/hero.png` },
+      contentDescription: { defaultValue: { language: "pt-BR", value: "Fixly" } },
+    },
     logo: {
       sourceUri: { uri: `${appUrl}/fixly-symbol.png` },
       contentDescription: { defaultValue: { language: "pt-BR", value: "Fixly" } },
@@ -112,7 +123,8 @@ export function googleWalletSaveUrl(card: WalletCard): string {
     textModulesData: [
       { id: "servico", header: "Serviço", body: card.category ?? "Profissional" },
       { id: "avaliacao", header: "Avaliação", body: card.ratingLabel },
-      ...(card.elite ? [{ id: "selo", header: "Selo Fixly", body: "Profissional com selo de qualidade" }] : []),
+      { id: "vinculo", header: "Vínculo", body: "Profissional autônomo" },
+      ...(card.elite ? [{ id: "selo", header: "Selo Fixly", body: "Ativo" }] : []),
     ],
     barcode: {
       type: "QR_CODE",
@@ -274,42 +286,47 @@ export async function applePkpass(card: WalletCard): Promise<Buffer> {
     description: `Cartão Fixly de ${card.name}`,
     logoText: "Fixly",
     foregroundColor: "rgb(31,35,41)",
-    backgroundColor: "rgb(255,193,7)",
-    labelColor: "rgb(31,35,41)",
+    backgroundColor: "rgb(255,255,255)",
+    labelColor: "rgb(110,116,124)",
     barcodes: [
       { message: card.url, format: "PKBarcodeFormatQR", messageEncoding: "iso-8859-1", altText: `@${card.handle}` },
     ],
-    generic: {
-      primaryFields: [{ key: "nome", label: "Profissional", value: card.name }],
+    /**
+     * `storeCard` e não `generic`: é o estilo que aceita a FAIXA (strip), o
+     * desenho da carteirinha do SisDM que o dono mandou de referência — topo
+     * com logo e nota, faixa da marca, nome e serviço, QR embaixo.
+     */
+    suppressStripShine: true,
+    storeCard: {
+      headerFields: [{ key: "nota", label: "NOTA", value: card.ratingLabel }],
       secondaryFields: [
-        { key: "servico", label: "Serviço", value: card.category ?? "Profissional" },
-        { key: "avaliacao", label: "Avaliação", value: card.ratingLabel },
+        { key: "nome", label: "NOME", value: card.name },
+        { key: "servico", label: "SERVIÇO", value: card.category ?? "Profissional" },
       ],
       auxiliaryFields: [
-        { key: "servicos", label: "Serviços concluídos", value: String(card.jobsDone) },
-        ...(card.elite ? [{ key: "selo", label: "Selo Fixly", value: "Profissional com selo" }] : []),
+        { key: "vinculo", label: "VÍNCULO", value: "Profissional autônomo" },
+        ...(card.elite ? [{ key: "selo", label: "SELO FIXLY", value: "Ativo" }] : []),
       ],
       backFields: [
         { key: "perfil", label: "Perfil público", value: card.url },
+        { key: "servicos", label: "Serviços concluídos", value: String(card.jobsDone) },
         ...(card.headline ? [{ key: "chamada", label: "Sobre", value: card.headline }] : []),
         {
           key: "aviso",
           label: "Importante",
           value:
-            "O Fixly é uma plataforma que aproxima contratantes e profissionais. A execução do serviço e as garantias são responsabilidade do profissional.",
+            "Profissional autônomo, sem vínculo de emprego com o Fixly. Nota e Selo são os da data em que o cartão foi adicionado; os atuais estão no perfil público.",
         },
       ],
     },
   };
 
-  const raiz = process.cwd();
-  const simbolo = await readFile(path.join(raiz, "public", "fixly-symbol.png"));
-
+  // tamanhos exigidos pela Apple, gerados uma vez em public/carteira
+  const pasta = path.join(process.cwd(), "public", "carteira");
+  const nomes = ["icon", "logo", "strip"].flatMap((n) => [`${n}.png`, `${n}@2x.png`, `${n}@3x.png`]);
   const arquivos: { nome: string; dados: Buffer }[] = [
     { nome: "pass.json", dados: Buffer.from(JSON.stringify(passJson), "utf8") },
-    { nome: "icon.png", dados: simbolo },
-    { nome: "icon@2x.png", dados: simbolo },
-    { nome: "logo.png", dados: simbolo },
+    ...(await Promise.all(nomes.map(async (nome) => ({ nome, dados: await readFile(path.join(pasta, nome)) })))),
   ];
 
   const manifesto = Buffer.from(

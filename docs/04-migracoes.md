@@ -62,5 +62,7 @@ que já estão lá.
 | 0043 | `fixly_calendar` | **Fixly Calendar** (`Ideia do Projeto/Fixly Calendar.pdf`). Tabelas `agendamentos` (um VIVO por pedido+profissional; reagendar = `substituido`), `agendamento_dias` (vários dias), `agendamento_lembretes` (os de CADA usuário; sem linha = 1 dia + 1 hora), `agenda_lembretes_enviados` (idempotência do cron) e `agenda_indisponivel`. `messages.agendamento_id` liga o card à conversa. RLS só de LEITURA para as duas pontas — quem grava é `app/agenda.actions.ts` com a chave de serviço. **Valor e "concluído" não são gravados**: vêm do pedido na hora. Cron `fixly-agenda-lembretes` a cada 10 min na janela do keep-alive (`*/10 0-2,9-23`) → `POST /api/cron/agenda` (mesmo segredo do Vault da 0032). Provas: `scripts/checks/0043_fixly_calendar.sql` |
 | 0044 | `posicao_ao_vivo` | **Mapa do Express com GPS real** no lugar da animação de 8 s. Uma linha por pedido (a última posição, sem histórico), lida só pelo cliente e pelo profissional e só enquanto `a_caminho`; gravada só pelo profissional do pedido. Trigger `trg_apaga_posicao` APAGA a linha quando o status sai de `a_caminho`. Tabela na publicação `supabase_realtime`. Provas: `scripts/checks/0044_posicao_ao_vivo.sql` |
 
+| 0048 | `trofeus_mesma_conta_do_perfil` | `fixly_servicos_para_trofeu` passa a devolver `profiles.jobs_done` (antes: concluído com pagamento liberado) e reconcede os troféus. Aplicada em 21/12/2026. |
+
 **Observação:** `pricing_rules` (0009/0012) ficou **sem uso** após o pivô 0015 —
 a aba admin de Precificação foi removida. A tabela permanece (inócua).
