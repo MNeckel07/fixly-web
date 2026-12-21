@@ -28,8 +28,8 @@ export async function notificar(
   admin: ReturnType<typeof createAdminClient>,
   userId: string | null | undefined,
   n: Notificacao,
-) {
-  if (!userId) return;
+): Promise<boolean> {
+  if (!userId) return false;
   try {
     const { error } = await admin.from("notificacoes").insert({
       user_id: userId,
@@ -40,8 +40,10 @@ export async function notificar(
       urgente: !!n.urgente,
     });
     if (error) console.error("[notificar]", error.message);
+    return !error;
   } catch (e) {
     console.error("[notificar]", e);
+    return false;
   }
 }
 

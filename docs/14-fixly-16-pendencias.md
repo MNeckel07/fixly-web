@@ -29,7 +29,7 @@ Partida: `26e8066`. **Migração 0048** aplicada em 21/12/2026.
 | "Profissional autônomo" no cartão/QR | ✅ nesta rodada |
 | Identificação da empresa, foro, DPO, prazo 9.6 | ⚠️ telas prontas, dados vazios em `lib/legal.ts` |
 | Fonte corpo 12 (16 px) | ⚠️ `/legal` ok; leitor do cadastro e resumo antes de pagar em 15 px |
-| 6 — avisar conclusão e prazo de 7 dias | ⚠️ só existe o e-mail do 5º dia (cron). Ao registrar a conclusão o cliente NÃO é avisado, e o termo faz desse aviso condição da aprovação tácita (o `docs/13` marcava ✅) |
+| 6 — avisar conclusão e prazo de 7 dias | ✅ no ar em 21/12 — ver "Aviso de conclusão" abaixo |
 | 10.3 — adiantamento | ⚠️ limite de 50% e aprovação do cliente ok; sem finalidade, comprovação, prazo de 5 dias nem bloqueio |
 | 20.1 — denúncia | ⚠️ o botão fica no serviço, mas a policy `reports_insert` aceita `request_id` nulo; sem bloqueio automático nem prazo de 10 dias úteis |
 | 8.5 — apólice de seguro | ❌ |
@@ -38,6 +38,19 @@ Partida: `26e8066`. **Migração 0048** aplicada em 21/12/2026.
 | 14.2 — notificação e defesa de 15 dias | ❌ |
 | 11.2 — marcar anúncio/posição patrocinada | ❌ empresas não têm a marca "Anúncio" |
 | Garantia 7 dias, retenção de 50%, SUSEP, Banco Central, tributário | decisão com advogado/contador |
+
+## Aviso de conclusão e liberação em 7 dias — no ar em 21/12/2026
+
+**O que estava errado:** a rotina diária (0032) procurava só `status = 'aceito'`, mas o profissional só conclui em
+`em_andamento`. Rodava todo dia, respondia "ok" e nunca liberou pagamento nem mandou o e-mail do 5º dia.
+
+- `lib/avisoConclusao.ts`: sininho + e-mail ao cliente quando o profissional conclui (`notifyDone`), uma vez por conclusão.
+- O prazo conta do **aviso** (`notification_log`, `kind = concluiu_<instante>`), não de `provider_done_at` (hora do aparelho).
+- Aviso perdido: a rotina avisa na manhã seguinte e o prazo começa ali. Sem aviso, nada é liberado.
+- "até 28/12" = o dia 28 inteiro; a liberação sai na rodada do dia seguinte.
+- Denúncia do cliente `aberta`/`em_analise` naquele serviço segura lembrete e liberação.
+- Serviço cobrado sem pagamento `retido`/`liberado` não é concluído sozinho.
+- ⚠️ Aberto: denúncia resolvida a favor do cliente não tem estorno pelo painel; encerrada a denúncia, a rotina volta a liberar.
 
 ## Provas
 - `node --experimental-strip-types --test scripts/checks/agenda-conflito.test.ts`

@@ -83,7 +83,7 @@ Legenda: ✅ bate · ⚠️ parcial · ❌ o app não faz. Recomendação: **T**
 | Cancelamento 5.1 — no-show do cliente | devida "a taxa de deslocamento" | a taxa acabou (0039); o app retém 30% | **T** — trocar por "30% do valor do Serviço" |
 | Cancelamento 3.3 | 50% "ou a taxa de deslocamento, o que for maior" | 50% | ✅ (taxa = 0) — **T** opcional: tirar a menção à taxa |
 | Cancelamento 6 — Express | 5 min grátis | 5 min | ✅ |
-| Termos 6 — aprovação tácita | 7 dias, com aviso | 7 dias + e-mails do cron | ✅ |
+| Termos 6 — aprovação tácita | 7 dias, com aviso | o cron nunca funcionou (status errado) e não havia aviso | corrigido em 21/12 — ver `docs/14` |
 | Regulamento 3.1 / Termos 9.2 — nota | **igual ou superior** a 4,5 | `> 4,5` (0040) e o texto do site diz "acima de" | **A** (trocar `>` por `>=` em `fixly_merece_selo`) ou **T** |
 | Regulamento 3.1 — outros requisitos | cancelamento < 5% em 3 meses, sem reclamação procedente em 6 meses, documentos, conduta | só 10 serviços + nota | **A** (ou T enquanto não houver o cálculo) |
 | Regulamento 5/6 — aviso e 15 dias antes de suspender | notificação e prazo | o selo cai na hora pelo gatilho | **A** |

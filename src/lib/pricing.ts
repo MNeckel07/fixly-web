@@ -1,3 +1,5 @@
+import { diaBR, FUSO_BR } from "@/lib/fuso";
+
 /** Distância aproximada em km entre dois pontos (fórmula de Haversine). */
 export function haversineKm(
   a: { lat: number; lng: number },
@@ -105,14 +107,22 @@ export const SETTLEMENT_DAYS: Record<PayMethod, number> = {
  * profissional fez o serviço, marcou concluído, e o pagamento nunca é liberado
  * porque ninguém clica em "aprovar". O prejuízo é todo dele.
  *
- * Os 7 dias contam a partir de `provider_done_at` (o profissional sinalizando o
- * fim), não do pagamento — é o único instante que significa "o trabalho
+ * Os 7 dias contam do AVISO de conclusão ao cliente (`lib/avisoConclusao.ts`),
+ * que sai quando o profissional sinaliza o fim — não do pagamento — é o único instante que significa "o trabalho
  * acabou". No 5º dia sai um aviso por e-mail ao contratante, para que a
  * liberação nunca seja surpresa: quem tem problema com o serviço ainda tem 2
  * dias para reclamar ou abrir uma denúncia.
  */
 export const AUTO_RELEASE_DAYS = 7;
 export const AUTO_RELEASE_WARN_DAYS = 5;
+
+/** "28/12" — até quando o cliente responde; null se ainda não concluiu ou se já passou. */
+export function prazoParaAprovar(doneAt: string | null | undefined, agora = new Date()): string | null {
+  if (!doneAt) return null;
+  const d = new Date(new Date(doneAt).getTime() + AUTO_RELEASE_DAYS * 86_400_000);
+  if (diaBR(d) < diaBR(agora)) return null; // o último dia vale inteiro
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO_BR, day: "2-digit", month: "2-digit" }).format(d);
+}
 
 /** Data em que o valor fica disponível para saque. */
 export function settlementDate(method: PayMethod, from: Date = new Date()): Date {

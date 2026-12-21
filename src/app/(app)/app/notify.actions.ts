@@ -6,6 +6,7 @@ import { brl } from "@/lib/pricing";
 import { siteUrl } from "@/lib/appRole";
 import { avisarEquipe } from "@/lib/staff";
 import { notificar, linkDoPedido } from "@/lib/notificacoes";
+import { avisarConclusao } from "@/lib/avisoConclusao";
 
 /**
  * AVISOS POR E-MAIL DO SERVIÇO
@@ -481,6 +482,24 @@ export async function notifyArrived(requestId: string) {
     }),
   });
   await logNotification(admin, req.client_id, "chegou", req.id);
+}
+
+/**
+ * "O profissional concluiu" → avisa o cliente e abre o prazo de 7 dias.
+ * Só o profissional DESIGNADO aciona; todo o resto é relido do banco.
+ */
+export async function notifyDone(requestId: string) {
+  const uid = await me();
+  if (!uid) return;
+  const admin = createAdminClient();
+  const { data: req } = await admin.from("service_requests").select("provider_id").eq("id", requestId).maybeSingle();
+  if (!req || req.provider_id !== uid) return;
+  try {
+    await avisarConclusao(admin, requestId);
+  } catch (e) {
+    // o cron do escrow tenta de novo na manhã seguinte
+    console.error("[conclusao] aviso falhou:", (e as Error).message);
+  }
 }
 
 /**

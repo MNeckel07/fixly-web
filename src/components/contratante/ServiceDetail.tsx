@@ -34,7 +34,7 @@ import { Zap as ZapIcon } from "lucide-react";
 import { CardForm } from "@/components/contratante/CardForm";
 import { ResumoContratacao } from "@/components/legal/ResumoContratacao";
 import { PixPanel } from "@/components/contratante/PixPanel";
-import { brl, paymentBreakdown, chargedTotal, type PayMethod } from "@/lib/pricing";
+import { brl, paymentBreakdown, chargedTotal, prazoParaAprovar, type PayMethod } from "@/lib/pricing";
 import { providerReputation } from "@/lib/reputation";
 import { rodadasRestantes, rotuloDaNegociacao } from "@/lib/negotiation";
 
@@ -416,6 +416,7 @@ export function ServiceDetail({
     }
   }
   const canApprove = ["a_caminho", "em_andamento"].includes(service.status);
+  const prazoAprovar = prazoParaAprovar(service.provider_done_at);
 
   async function submitReview() {
     if (rating < 1) return setReviewErr("Dê uma nota de 1 a 5 estrelas.");
@@ -1052,6 +1053,12 @@ export function ServiceDetail({
             Confira se está tudo certo e aprove para liberar o pagamento. Se algo ficou pendente,
             fale com ele pelo chat antes de aprovar.
           </p>
+          {prazoAprovar && (
+            <p className="text-sm text-ink mt-2">
+              Responda até <b>{prazoAprovar}</b>. Sem resposta, o serviço é aprovado
+              {service.no_charge ? "" : " e o pagamento é liberado"}.
+            </p>
+          )}
         </div>
       )}
       {/*

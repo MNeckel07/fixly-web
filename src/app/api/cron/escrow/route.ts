@@ -9,6 +9,7 @@ import {
   brl,
   type PayMethod,
 } from "@/lib/pricing";
+import { avisarConclusao, diaMes, ETAPAS_ABERTAS, prazoDeAprovacao, prazoEncerrado } from "@/lib/avisoConclusao";
 import { notifySealChanges } from "@/app/(app)/app/notify.actions";
 import { siteUrl } from "@/lib/appRole";
 
@@ -53,6 +54,7 @@ const DIA_MS = 86_400_000;
 type Alvo = {
   id: string;
   client_id: string;
+  no_charge: boolean | null;
   provider_done_at: string;
   category: { name: string } | { name: string }[] | null;
 };
@@ -82,105 +84,110 @@ export async function POST(request: NextRequest) {
 
   const admin = createAdminClient();
   const agora = new Date();
-  const corteLiberar = new Date(agora.getTime() - AUTO_RELEASE_DAYS * DIA_MS).toISOString();
-  const corteAvisar = new Date(agora.getTime() - AUTO_RELEASE_WARN_DAYS * DIA_MS).toISOString();
 
+  let avisosDeConclusao = 0;
   let avisados = 0;
   let liberados = 0;
+  let seguros = 0;
   const erros: string[] = [];
 
-  /* ── 1) AVISO no 5º dia ────────────────────────────────────────────────
-     Entre o 5º e o 7º dia. `notification_log` garante uma única mensagem —
-     sem isso o contratante receberia o mesmo aviso todo dia até o prazo. */
-  const { data: aAvisar } = await admin
+  /**
+   * ⚠️ Até 21/12/2026 a busca era só por `status = 'aceito'`, mas o profissional
+   * só consegue concluir em `em_andamento`: a rotina rodava todo dia, respondia
+   * "ok" e nunca liberou nem avisou ninguém.
+   */
+  const { data: pendentes, error: buscaErr } = await admin
     .from("service_requests")
-    .select("id, client_id, provider_done_at, category:service_categories(name)")
-    .eq("status", "aceito")
-    .not("provider_done_at", "is", null)
-    .lte("provider_done_at", corteAvisar)
-    .gt("provider_done_at", corteLiberar);
+    .select("id, client_id, no_charge, provider_done_at, category:service_categories(name)")
+    .in("status", ETAPAS_ABERTAS)
+    .not("provider_done_at", "is", null);
+  if (buscaErr) return NextResponse.json({ ok: false, error: buscaErr.message }, { status: 500 });
 
-  for (const req of (aAvisar ?? []) as Alvo[]) {
+  for (const req of (pendentes ?? []) as Alvo[]) {
     try {
-      const { data: jaAvisado } = await admin
-        .from("notification_log")
+      /* ── 1) O cliente foi avisado da conclusão? O prazo conta DAÍ. ── */
+      const avisadoEm = await avisarConclusao(admin, req.id);
+      if (!avisadoEm) {
+        erros.push(`conclusão ${req.id}: não foi possível avisar o cliente`);
+        continue;
+      }
+      if (avisadoEm.getTime() >= agora.getTime()) avisosDeConclusao++;
+      const dias = (agora.getTime() - avisadoEm.getTime()) / DIA_MS;
+      if (dias < AUTO_RELEASE_WARN_DAYS) continue;
+
+      /* ── 2) Denúncia do cliente em análise segura o dinheiro (Cancelamento, item 8) ── */
+      const { data: denuncias, error: denErr } = await admin
+        .from("reports")
         .select("id")
-        .eq("profile_id", req.client_id)
-        .eq("kind", "escrow_aviso")
-        .eq("ref_id", req.id)
+        .eq("request_id", req.id)
+        .eq("reporter_id", req.client_id)
+        .in("status", ["aberta", "em_analise"])
         .limit(1);
-      if ((jaAvisado ?? []).length) continue;
+      if (denErr) throw new Error(`denúncias: ${denErr.message}`);
+      if (denuncias?.length) {
+        seguros++;
+        continue;
+      }
 
-      // tentativa abandonada/estornada não conta, e `maybeSingle()` com duas
-      // linhas devolveria erro + `null` — o aviso simplesmente não sairia (0041)
-      const { data: pagamentos } = await admin
+      // tentativa abandonada/estornada não conta (0041)
+      const { data: pagamentos, error: payErr } = await admin
         .from("payments")
-        .select("status, amount")
+        .select("id, gateway_id, method, status, amount")
         .eq("request_id", req.id)
         .not("status", "in", "(reembolsado,cancelado)")
         .order("created_at", { ascending: false })
         .limit(1);
-      const pay = pagamentos?.[0];
-      if (pay?.status !== "retido") continue;
-
-      const cliente = await contatoDe(admin, req.client_id);
-      if (!cliente) continue;
-
-      const restantes = AUTO_RELEASE_DAYS - AUTO_RELEASE_WARN_DAYS;
-      await sendEmailBestEffort({
-        to: cliente.email,
-        subject: "Confirme o serviço no Fixly — liberação automática em breve",
-        html: serviceNotificationEmailHtml({
-          name: cliente.name,
-          title: "Seu serviço está aguardando confirmação",
-          lead:
-            `O profissional marcou como concluído o seu serviço de <b>${nomeCategoria(req.category)}</b>, ` +
-            `e você ainda não confirmou. Em <b>${restantes} dias</b> o pagamento é liberado automaticamente para ele. ` +
-            `Se algo não saiu como combinado, abra o serviço e fale com o profissional ou registre uma denúncia antes disso.`,
-          highlight: pay?.amount ? brl(Number(pay.amount)) : undefined,
-          cta: "Conferir o serviço",
-          url: `${siteUrl()}/app/contratante/servico/${req.id}`,
-        }),
-      });
-      await admin
-        .from("notification_log")
-        .insert({ profile_id: req.client_id, kind: "escrow_aviso", ref_id: req.id });
-      avisados++;
-    } catch (e: any) {
-      erros.push(`aviso ${req.id}: ${e?.message ?? e}`);
-    }
-  }
-
-  /* ── 2) LIBERAÇÃO no 7º dia ────────────────────────────────────────────
-     Mesma sequência do `approveService`: solta no gateway, marca o pagamento
-     e só então conclui o serviço. A ordem importa — concluir primeiro e
-     falhar no gateway deixaria um serviço fechado com dinheiro presto. */
-  const { data: aLiberar } = await admin
-    .from("service_requests")
-    .select("id, client_id, provider_done_at, category:service_categories(name)")
-    .eq("status", "aceito")
-    .not("provider_done_at", "is", null)
-    .lte("provider_done_at", corteLiberar);
-
-  for (const req of (aLiberar ?? []) as Alvo[]) {
-    try {
-      const { data: pagamentos } = await admin
-        .from("payments")
-        .select("id, gateway_id, method, status")
-        .eq("request_id", req.id)
-        .not("status", "in", "(reembolsado,cancelado)")
-        .order("created_at", { ascending: false })
-        .limit(1);
+      if (payErr) throw new Error(`pagamento: ${payErr.message}`);
       const pay = pagamentos?.[0];
 
-      // Serviço sem pagamento retido não tem o que liberar (Selo Fixly roda o
-      // fluxo inteiro sem gateway, `no_charge`), mas ainda precisa ser fechado.
-      if (pay && pay.status === "retido") {
+      /* ── 3) LEMBRETE do 5º dia, uma vez por conclusão ── */
+      if (!prazoEncerrado(avisadoEm, agora)) {
+        if (pay?.status !== "retido") continue;
+        const kind = `escrow_aviso_${new Date(req.provider_done_at).getTime()}`;
+        const { data: jaAvisado } = await admin
+          .from("notification_log")
+          .select("id")
+          .eq("profile_id", req.client_id)
+          .eq("kind", kind)
+          .eq("ref_id", req.id)
+          .limit(1);
+        if ((jaAvisado ?? []).length) continue;
+        const cliente = await contatoDe(admin, req.client_id);
+        if (!cliente) continue;
+        await sendEmailBestEffort({
+          to: cliente.email,
+          subject: "Confirme o serviço no Fixly — liberação automática em breve",
+          html: serviceNotificationEmailHtml({
+            name: cliente.name,
+            title: "Seu serviço está aguardando confirmação",
+            lead:
+              `O profissional marcou como concluído o seu serviço de <b>${nomeCategoria(req.category)}</b>, ` +
+              `e você ainda não confirmou. Depois de <b>${diaMes(prazoDeAprovacao(avisadoEm))}</b> o pagamento é liberado automaticamente para ele. ` +
+              `Se algo não saiu como combinado, abra o serviço e fale com o profissional ou registre uma denúncia antes disso.`,
+            highlight: pay.amount ? brl(Number(pay.amount)) : undefined,
+            cta: "Conferir o serviço",
+            url: `${siteUrl()}/app/contratante/servico/${req.id}`,
+          }),
+        });
+        await admin.from("notification_log").insert({ profile_id: req.client_id, kind, ref_id: req.id });
+        avisados++;
+        continue;
+      }
+
+      /* ── 4) LIBERAÇÃO, passado o último dia do prazo ──
+         Mesma sequência do `approveService`: solta no gateway, marca o pagamento
+         e só então conclui o serviço. A ordem importa — concluir primeiro e
+         falhar no gateway deixaria um serviço fechado com dinheiro preso. */
+      if (!req.no_charge && !["retido", "liberado"].includes(pay?.status ?? "")) {
+        erros.push(`liberação ${req.id}: serviço sem pagamento confirmado`);
+        continue;
+      }
+      if (pay?.status === "retido") {
         if (pay.gateway_id) await releaseEscrow(pay.gateway_id);
         const quando = new Date();
         // por `id`: liberar por `request_id` promoveria junto as tentativas
         // abandonadas do mesmo pedido, criando saldo do nada (0041)
-        await admin
+        const { error: libErr } = await admin
           .from("payments")
           .update({
             status: "liberado",
@@ -188,9 +195,11 @@ export async function POST(request: NextRequest) {
             available_at: settlementDate((pay.method as PayMethod) ?? "pix", quando).toISOString(),
           })
           .eq("id", pay.id);
+        if (libErr) throw new Error(`pagamento não marcado: ${libErr.message}`);
       }
 
-      await admin.from("service_requests").update({ status: "concluido" }).eq("id", req.id);
+      const { error: fimErr } = await admin.from("service_requests").update({ status: "concluido" }).eq("id", req.id);
+      if (fimErr) throw new Error(`serviço não concluído: ${fimErr.message}`);
       liberados++;
 
       const cliente = await contatoDe(admin, req.client_id);
@@ -202,8 +211,8 @@ export async function POST(request: NextRequest) {
             name: cliente.name,
             title: "Serviço concluído automaticamente",
             lead:
-              `Passaram-se ${AUTO_RELEASE_DAYS} dias desde que o profissional concluiu o seu serviço de ` +
-              `<b>${nomeCategoria(req.category)}</b> sem confirmação, então o pagamento foi liberado para ele. ` +
+              `Passaram-se ${AUTO_RELEASE_DAYS} dias desde o aviso de conclusão do seu serviço de ` +
+              `<b>${nomeCategoria(req.category)}</b> sem confirmação, então ele foi aprovado${req.no_charge ? "" : " e o pagamento foi liberado para o profissional"}. ` +
               `Se houve algum problema com o serviço, fale com a gente pelo suporte.`,
             cta: "Ver o serviço",
             url: `${siteUrl()}/app/contratante/servico/${req.id}`,
@@ -211,9 +220,10 @@ export async function POST(request: NextRequest) {
         });
       }
     } catch (e: any) {
-      erros.push(`liberação ${req.id}: ${e?.message ?? e}`);
+      erros.push(`${req.id}: ${e?.message ?? e}`);
     }
   }
+  if (erros.length) console.error("[escrow]", erros.join(" | "));
 
   /**
    * Concluir recalcula a nota do profissional (trigger `on_request_completed`),
@@ -229,7 +239,7 @@ export async function POST(request: NextRequest) {
   }
 
   return NextResponse.json(
-    { ok: true, at: agora.toISOString(), avisados, liberados, erros },
+    { ok: true, at: agora.toISOString(), avisosDeConclusao, avisados, liberados, seguros, erros },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

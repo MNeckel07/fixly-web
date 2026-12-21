@@ -14,7 +14,7 @@ import { CategoryIcon } from "@/components/ui/icons";
 import { brl, providerNet, ADVANCE_FEE_RATE, haversineKm } from "@/lib/pricing";
 import { useEnviarPosicao } from "@/components/map/usePosicaoAoVivo";
 import { cancelJobAsProvider } from "@/app/(app)/app/prestador/actions";
-import { notifyArrived } from "@/app/(app)/app/notify.actions";
+import { notifyArrived, notifyDone } from "@/app/(app)/app/notify.actions";
 import { ReportButton } from "@/components/ui/ReportButton";
 
 type Job = {
@@ -199,6 +199,7 @@ export function TrabalhoView({
       return setQuoteErr("Não foi possível concluir o serviço. Recarregue a página e tente de novo.");
     }
     setDoneAt(data[0].provider_done_at as string);
+    notifyDone(job!.id).catch(() => {});
     router.refresh();
   }
 
