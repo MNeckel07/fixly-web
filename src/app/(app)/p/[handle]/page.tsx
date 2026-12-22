@@ -126,6 +126,8 @@ export default async function ProfilerPublicPage({ params }: { params: Promise<{
                 <CategoryIcon slug={category?.slug} className="h-8 w-8" />
               </div>
             )}
+            {/* Fixly 16 (21/12), item 3: só nome e Selo ao lado do ícone; o resto
+                desce para a largura toda, alinhado com as etiquetas e a bio */}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-xl font-bold text-ink">{prov.full_name}</h1>
@@ -135,19 +137,21 @@ export default async function ProfilerPublicPage({ params }: { params: Promise<{
                   </span>
                 )}
               </div>
-              <p className="text-gray">{category?.name ?? "Profissional"}</p>
-              {prov.headline && <p className="text-sm text-ink mt-1">{prov.headline}</p>}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-sm text-gray">
-                <span className="inline-flex items-center gap-1 whitespace-nowrap"><Star className="h-4 w-4 fill-primary text-primary" /> {rep.label}</span>
-                <span className="inline-flex items-center gap-1 whitespace-nowrap"><BadgeCheck className="h-4 w-4" /> {prov.jobs_done ?? 0} serviços</span>
-                <span className="inline-flex items-center gap-1 whitespace-nowrap"><Users className="h-4 w-4" /> {followers ?? 0} seguidores</span>
-                {prov.city && <span className="inline-flex items-center gap-1 whitespace-nowrap"><MapPin className="h-4 w-4" /> {prov.city}</span>}
-                {/* adiantamento padrão dele (Fixly 14, pág. 7: "não está
-                    aparecendo quando coloco nas configurações do profiler") */}
-                {(prov.advance_pct ?? 0) > 0 && (
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap"><Wallet className="h-4 w-4" /> {prov.advance_pct}% adiantado</span>
-                )}
-              </div>
+            </div>
+          </div>
+          <div className="mt-3">
+            <p className="text-gray">{category?.name ?? "Profissional"}</p>
+            {prov.headline && <p className="text-sm text-ink mt-1">{prov.headline}</p>}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-sm text-gray">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap"><Star className="h-4 w-4 fill-primary text-primary" /> {rep.label}</span>
+              <span className="inline-flex items-center gap-1 whitespace-nowrap"><BadgeCheck className="h-4 w-4" /> {prov.jobs_done ?? 0} serviços</span>
+              <span className="inline-flex items-center gap-1 whitespace-nowrap"><Users className="h-4 w-4" /> {followers ?? 0} seguidores</span>
+              {prov.city && <span className="inline-flex items-center gap-1 whitespace-nowrap"><MapPin className="h-4 w-4" /> {prov.city}</span>}
+              {/* adiantamento padrão dele (Fixly 14, pág. 7: "não está
+                  aparecendo quando coloco nas configurações do profiler") */}
+              {(prov.advance_pct ?? 0) > 0 && (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap"><Wallet className="h-4 w-4" /> {prov.advance_pct}% adiantado</span>
+              )}
             </div>
           </div>
 

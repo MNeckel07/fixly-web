@@ -400,7 +400,12 @@ export function CardForm({
         {parcelas.length === 0 ? (
           <p className="mt-1 text-[11px] text-gray-light">Parcele em até 12x: as opções aparecem ao informar o cartão.</p>
         ) : parcelas.length === 1 ? (
-          <p className="mt-1 text-[11px] text-gray-light">Este valor só pode ser pago à vista neste cartão.</p>
+          // parcela mínima da operadora ~R$ 5: abaixo de R$ 10 nem 2x cabe. Acima
+          // disso, quem limita é o CARTÃO (no modo de teste do MP, o Visa genérico
+          // 4235… só aceita 1x — o Mastercard 5031… vem com 12x)
+          <p className="mt-1 text-[11px] text-gray-light">
+            {amount < 10 ? "Valor baixo demais para parcelar." : "Este cartão não oferece parcelamento. Com outro cartão, até 12x."}
+          </p>
         ) : (parcelas.find((p) => p.installments === nParcelas)?.installment_rate ?? 0) > 0 ? (
           <p className="mt-1 text-[11px] text-gray-light">Os juros do parcelamento são da operadora do cartão.</p>
         ) : null}
