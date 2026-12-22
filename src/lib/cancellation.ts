@@ -299,7 +299,7 @@ export function contaDoCancelamento(
 export function prazoDoReembolso(method: string | null | undefined): string {
   switch (method) {
     case "pix":
-      return "até 30 dias úteis da aprovação (Pix)";
+      return "até 5 dias úteis da aprovação (Pix)";
     case "cartao":
       return "conforme o ciclo da administradora — o estorno pode aparecer em até 2 faturas";
     case "apple_pay":
@@ -307,7 +307,7 @@ export function prazoDoReembolso(method: string | null | undefined): string {
       return "conforme o ciclo do cartão cadastrado na carteira — em até 2 faturas";
     case "boleto":
     case "debito":
-      return "até 30 dias úteis, após a confirmação dos seus dados bancários";
+      return "até 5 dias úteis, após a confirmação dos seus dados bancários";
     default:
       return "pelo mesmo meio usado na contratação, nos prazos da política";
   }

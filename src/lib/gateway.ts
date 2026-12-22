@@ -329,3 +329,21 @@ export async function refundCharge(chargeId: string, amount?: number): Promise<v
   }
   await new Promise((r) => setTimeout(r, 200));
 }
+
+/**
+ * Quanto o gateway já devolveu desta cobrança. LANÇA se não conseguir
+ * perguntar: estornar sem saber é como se devolve duas vezes.
+ */
+export async function refundedSoFar(chargeId: string): Promise<number> {
+  if (chargeId.startsWith("pi_")) {
+    const stripe = await import("./stripe");
+    return stripe.refundedStripe(chargeId);
+  }
+  if (isMercadoPagoConfigured()) {
+    const mp = await import("./mercadopago");
+    return (await mp.getMercadoPagoPayment(chargeId)).refunded;
+  }
+  // ⚠️ `refundCharge` sem credencial FINGE que estornou (é o mock). Aqui a
+  // cobrança é real: sem a chave neste servidor, melhor recusar.
+  throw new Error("Mercado Pago não configurado neste servidor");
+}

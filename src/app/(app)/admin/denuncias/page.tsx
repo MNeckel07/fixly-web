@@ -3,6 +3,8 @@ import { PageHeader } from "@/components/admin/StatCard";
 import { ReportsTable } from "@/components/admin/ReportsTable";
 import { ReviewDisputesTable, type Contestacao } from "@/components/admin/ReviewDisputesTable";
 import { createAdminClient } from "@/lib/supabase/server";
+import { EstornoButton, type Retido } from "@/components/admin/EstornoDialog";
+import { brl } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 
@@ -17,8 +19,51 @@ export default async function AdminDenunciasPage() {
     .order("created_at", { ascending: false })
     .limit(200);
 
+  /**
+   * Valores RETIDOS: dão o botão de estorno na denúncia e a lista de cancelados
+   * à espera de decisão (Cancelamento, 3.4 — execução já iniciada não tem conta
+   * automática, e até aqui esse dinheiro não aparecia em lugar nenhum).
+   */
+  const { data: pagos, error: pagosErr } = await createAdminClient()
+    .from("payments")
+    .select(
+      "request_id, amount, provider_net, advance_amount, advance_released_at, request:service_requests!inner(status, cancel_reason, category:service_categories(name), provider:profiles!service_requests_provider_id_fkey(full_name), client:profiles!service_requests_client_id_fkey(full_name))",
+    )
+    .eq("status", "retido")
+    .order("created_at", { ascending: false });
+  if (pagosErr) throw new Error("Não foi possível ler os valores retidos: " + pagosErr.message);
+  const um = (x: any) => (Array.isArray(x) ? x[0] : x);
+  type LinhaRetida = {
+    pagamento: Retido;
+    status: string;
+    motivo: string | null;
+    categoria: string;
+    cliente: string;
+    profissional: string;
+  };
+  const retidos: LinhaRetida[] = (pagos ?? []).map((p: any) => {
+    const s = um(p.request);
+    return {
+      pagamento: {
+        request_id: p.request_id,
+        amount: Number(p.amount ?? 0),
+        provider_net: Number(p.provider_net ?? 0),
+        advance_amount: Number(p.advance_amount ?? 0),
+        advance_released_at: p.advance_released_at,
+      } as Retido,
+      status: s?.status as string,
+      motivo: s?.cancel_reason as string | null,
+      categoria: um(s?.category)?.name ?? "Serviço",
+      cliente: um(s?.client)?.full_name ?? "—",
+      profissional: um(s?.provider)?.full_name ?? "—",
+    };
+  });
+  const cancelados = retidos.filter((r) => r.status === "cancelado");
+  const retidoDe = new Map(retidos.map((r) => [r.pagamento.request_id, r.pagamento]));
+
   const reports = (data ?? []).map((r: any) => ({
     ...r,
+    retido: r.request_id ? (retidoDe.get(r.request_id) ?? null) : null,
     reporter: Array.isArray(r.reporter) ? r.reporter[0] : r.reporter,
     target: Array.isArray(r.target) ? r.target[0] : r.target,
   }));
@@ -73,6 +118,32 @@ export default async function AdminDenunciasPage() {
         }
       />
       <ReportsTable reports={reports as any} />
+
+      {cancelados.length > 0 && (
+        <div className="mt-10">
+          <PageHeader title="Cancelados com valor retido" />
+          <div className="space-y-3">
+            {cancelados.map((c) => (
+              <div
+                key={c.pagamento.request_id}
+                className="bg-white rounded-2xl border border-black/5 p-5 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-ink">
+                    {c.categoria} · {brl(c.pagamento.amount)}
+                  </p>
+                  <p className="text-xs text-gray-light mt-1">
+                    {c.cliente} · {c.profissional} · serviço{" "}
+                    <code className="text-[10px]">{c.pagamento.request_id.slice(0, 8)}</code>
+                  </p>
+                  {c.motivo && <p className="text-sm text-gray mt-1">{c.motivo}</p>}
+                </div>
+                <EstornoButton pagamento={c.pagamento} />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="mt-10">
         <PageHeader

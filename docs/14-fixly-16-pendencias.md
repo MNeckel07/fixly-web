@@ -50,7 +50,21 @@ Partida: `26e8066`. **Migração 0048** aplicada em 21/12/2026.
 - "até 28/12" = o dia 28 inteiro; a liberação sai na rodada do dia seguinte.
 - Denúncia do cliente `aberta`/`em_analise` naquele serviço segura lembrete e liberação.
 - Serviço cobrado sem pagamento `retido`/`liberado` não é concluído sozinho.
-- ⚠️ Aberto: denúncia resolvida a favor do cliente não tem estorno pelo painel; encerrada a denúncia, a rotina volta a liberar.
+- Encerrar a denúncia SEM estornar devolve o serviço à rotina: passado o prazo, o profissional recebe.
+
+## Estorno pelo painel — migração 0049 aplicada e código no ar em 22/12/2026
+
+- **Onde:** Denúncias → "Estornar cliente" (só com valor retido); e a lista "Cancelados com valor retido", com "Decidir valor"
+  (cancelamento com execução iniciada, 3.4: esse dinheiro não aparecia em tela nenhuma).
+- **Conta** (`lib/estorno.ts`): total ou parcial. Parcial = abatimento proporcional; líquido do profissional e comissão caem juntos.
+  Adiantamento já liberado fica fora do máximo (Cancelamento 3.5).
+- **Quem executa:** o SITE (`/api/pagamentos/estorno`), com a sessão do admin; o painel segue sem credencial do gateway (`docs/10`).
+- **Sem devolver duas vezes:** trava no banco + pergunta ao gateway quanto já voltou antes de pedir.
+- **Depois:** integral → serviço cancelado; parcial em serviço terminado → concluído. As duas partes são avisadas, sem citar denúncia.
+- **Fora:** pagamento já liberado ao profissional não tem estorno pelo painel (pós-aprovação é Garantia, Termos 9).
+
+Corrigido junto: webhook do MP devolvia para `retido` um valor já decidido; cancelamento do cliente não estornava quando
+havia tentativa de pagamento abandonada; prazo do Pix na tela era 30 dias úteis e nos Termos é 5.
 
 ## Provas
 - `node --experimental-strip-types --test scripts/checks/agenda-conflito.test.ts`

@@ -821,7 +821,8 @@ export async function approveService(requestId: string): Promise<{ ok: boolean; 
   }
 
   const admin = createAdminClient();
-  const pay = await pagamentoVigente(admin, requestId, "id, gateway_id, method, status");
+  const pay = await pagamentoVigente(admin, requestId, "id, gateway_id, method, status, refund_started_at");
+  if (pay?.refund_started_at) return { ok: false, error: "O pagamento deste serviço está sendo decidido pela equipe Fixly." };
 
   try {
     if (pay?.gateway_id) await releaseEscrow(pay.gateway_id);
@@ -893,11 +894,7 @@ export async function previewCancel(
   if (!req || req.client_id !== user.id) return { ok: false, error: "Pedido inválido" };
 
   const admin = createAdminClient();
-  const { data: pay } = await admin
-    .from("payments")
-    .select("status, method")
-    .eq("request_id", requestId)
-    .maybeSingle();
+  const pay = await pagamentoVigente(admin, requestId, "status, method");
 
   const pago = pay?.status === "retido";
   return {
@@ -952,11 +949,14 @@ export async function cancelService(
   const conta = contaDoCancelamento(req as any, motivo);
 
   const admin = createAdminClient();
-  const { data: pay } = await admin
-    .from("payments")
-    .select("id, status, gateway_id, amount, method, provider_net")
-    .eq("request_id", requestId)
-    .maybeSingle();
+  // ⚠️ era `.maybeSingle()`: com uma tentativa abandonada (0041) vinha `null`, e o
+  // serviço era cancelado SEM devolver o dinheiro
+  const pay = await pagamentoVigente(
+    admin,
+    requestId,
+    "id, status, gateway_id, amount, method, provider_net, refund_started_at",
+  );
+  if (pay?.refund_started_at) return { ok: false, error: "O pagamento deste serviço está sendo decidido pela equipe Fixly." };
 
   let refunded = false;
   const temDinheiroPreso = !!pay && pay.status === "retido";

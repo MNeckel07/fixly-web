@@ -63,6 +63,7 @@ que já estão lá.
 | 0044 | `posicao_ao_vivo` | **Mapa do Express com GPS real** no lugar da animação de 8 s. Uma linha por pedido (a última posição, sem histórico), lida só pelo cliente e pelo profissional e só enquanto `a_caminho`; gravada só pelo profissional do pedido. Trigger `trg_apaga_posicao` APAGA a linha quando o status sai de `a_caminho`. Tabela na publicação `supabase_realtime`. Provas: `scripts/checks/0044_posicao_ao_vivo.sql` |
 
 | 0048 | `trofeus_mesma_conta_do_perfil` | `fixly_servicos_para_trofeu` passa a devolver `profiles.jobs_done` (antes: concluído com pagamento liberado) e reconcede os troféus. Aplicada em 21/12/2026. |
+| 0049 | `estorno_painel_e_escrita_pagamentos` | 🔴 **Fecha de novo a escrita em `payments`.** A 0006 já deixava só o admin; no banco vivo a policy era a da 0001 (arquivo reexecutado?) e qualquer cliente logado alterava, inseria ou apagava pagamento pela API. Além da policy, `anon`/`authenticated` perdem INSERT/UPDATE/DELETE. Colunas do estorno: `refund_started_at` (trava), `refunded_at`, `refunded_by`. **Aplicar ANTES do deploy** (o código lê `refund_started_at`). Aplicada em 22/12/2026. |
 
 **Observação:** `pricing_rules` (0009/0012) ficou **sem uso** após o pivô 0015 —
 a aba admin de Precificação foi removida. A tabela permanece (inócua).

@@ -137,6 +137,12 @@ export async function getStripePaymentIntent(id: string) {
   };
 }
 
+/** Quanto desta cobrança já foi devolvido, em reais. */
+export async function refundedStripe(id: string): Promise<number> {
+  const pi = await stripeFetch(`/payment_intents/${id}?expand[]=latest_charge`);
+  return Number(pi?.latest_charge?.amount_refunded ?? 0) / 100;
+}
+
 export async function refundStripe(paymentIntentId: string, amount?: number): Promise<void> {
   await stripeFetch(
     "/refunds",

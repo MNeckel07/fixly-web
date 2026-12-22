@@ -11,6 +11,8 @@ serviços simultâneos lado a lado; total em todas as parcelas; cartão da carte
 **Depois da v20 (21/12/2026):** aviso ao cliente quando o profissional conclui e conserto da liberação automática
 em 7 dias, que nunca tinha funcionado (`docs/14`).
 
+**22/12/2026:** estorno pelo painel e escrita em `payments` fechada (migração 0049, `docs/14`).
+
 ## v19 — Rodada *Fixly 16* (migração 0047) — pronta em 11/12/2026, NÃO publicada
 
 Detalhe em `docs/13-rodada-fixly-16.md`. Resumo: varredura automática de quebras de texto

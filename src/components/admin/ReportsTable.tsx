@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/Button";
 import { handleReport } from "@/app/(app)/app/report.actions";
 import { setSealRevocation } from "@/app/(app)/admin/actions";
 import { MOTIVOS } from "@/lib/reports";
+import { EstornoButton, type Retido } from "@/components/admin/EstornoDialog";
+import { brl } from "@/lib/pricing";
 
 type Report = {
   id: string;
@@ -17,6 +19,7 @@ type Report = {
   created_at: string;
   handled_at: string | null;
   request_id: string | null;
+  retido: Retido | null;
   reporter: { id: string; full_name: string; role: string } | null;
   target: {
     id: string;
@@ -149,6 +152,9 @@ export function ReportsTable({ reports }: { reports: Report[] }) {
                           : "sem selo"}
                     </p>
                   )}
+                  {r.retido && (
+                    <p className="text-xs font-semibold text-warning mt-1">{brl(Number(r.retido.amount))} retidos</p>
+                  )}
                   {r.resolution && (
                     <p className="text-xs text-success mt-1.5">Desfecho: {r.resolution}</p>
                   )}
@@ -177,6 +183,9 @@ export function ReportsTable({ reports }: { reports: Report[] }) {
                           <ShieldOff className="h-4 w-4" /> Revogar o Selo
                         </Button>
                       )
+                    )}
+                    {r.retido && (
+                      <EstornoButton pagamento={r.retido} reportId={r.id} motivoInicial={resolucao[r.id]} />
                     )}
                     <Button size="sm" loading={busy === r.id} onClick={() => tratar(r, "resolvida")}>
                       <Check className="h-4 w-4" /> Resolvida

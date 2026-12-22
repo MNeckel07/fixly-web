@@ -265,6 +265,8 @@ export async function getMercadoPagoPayment(id: string) {
     status: String(p.status),
     statusDetail: String(p.status_detail ?? ""),
     amount: Number(p.transaction_amount ?? 0),
+    /** Quanto já foi devolvido ao pagador. */
+    refunded: Number(p.transaction_amount_refunded ?? 0),
     externalReference: p.external_reference ? String(p.external_reference) : null,
     mapped: mapStatus(String(p.status)),
     pixQrCode: tx?.qr_code ? String(tx.qr_code) : undefined,

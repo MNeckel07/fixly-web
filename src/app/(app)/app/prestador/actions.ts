@@ -96,12 +96,13 @@ export async function cancelJobAsProvider(
   // do cancelamento, e `maybeSingle()` com duas linhas devolveria `null`
   const { data: pagamentos } = await admin
     .from("payments")
-    .select("id, status, gateway_id, amount, method")
+    .select("id, status, gateway_id, amount, method, refund_started_at")
     .eq("request_id", requestId)
     .not("status", "in", "(reembolsado,cancelado)")
     .order("created_at", { ascending: false })
     .limit(1);
   const pay = pagamentos?.[0];
+  if (pay?.refund_started_at) return { ok: false, error: "O pagamento deste serviço está sendo decidido pela equipe Fixly." };
 
   const pago = pay && pay.status === "retido";
 

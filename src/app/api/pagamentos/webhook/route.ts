@@ -108,11 +108,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, warning: "valor divergente" });
   }
 
-  if (payment.mapped === "retido" && pay.status !== "retido") {
+  /**
+   * 🔴 Só promove quem ainda ESPERAVA pagamento. O MP reenvia "approved" depois
+   * de um estorno parcial (o status não muda), e a condição antiga
+   * (`!== "retido"`) devolvia para `retido` um valor já liberado ou estornado.
+   * `cancelado` entra porque um Pix abandonado ainda pode ser pago.
+   */
+  if (payment.mapped === "retido" && ["pendente", "cancelado"].includes(pay.status)) {
     await admin
       .from("payments")
       .update({ status: "retido", gateway_status: payment.status })
-      .eq("id", pay.id);
+      .eq("id", pay.id)
+      .in("status", ["pendente", "cancelado"]);
 
     /**
      * Pagamento entrou → o serviço pode começar.

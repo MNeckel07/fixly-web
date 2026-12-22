@@ -103,6 +103,8 @@ Em **fixly-admin → Environment**, adicione:
 | `BREVO_API_KEY` | a mesma do site |
 | `EMAIL_FROM` | `Fixly <nao-responda@fixly.company>` |
 
+O estorno do painel é PEDIDO ao site (`/api/pagamentos/estorno`), com a sessão do admin.
+
 🔴 **NÃO** coloque `MP_ACCESS_TOKEN`, `NEXT_PUBLIC_MP_PUBLIC_KEY` nem
 `MP_WEBHOOK_SECRET` aqui. O painel não cobra ninguém — manter a credencial fora
 dessa máquina é metade do ganho da separação.

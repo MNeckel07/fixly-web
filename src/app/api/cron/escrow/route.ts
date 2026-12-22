@@ -132,13 +132,17 @@ export async function POST(request: NextRequest) {
       // tentativa abandonada/estornada não conta (0041)
       const { data: pagamentos, error: payErr } = await admin
         .from("payments")
-        .select("id, gateway_id, method, status, amount")
+        .select("id, gateway_id, method, status, amount, refund_started_at")
         .eq("request_id", req.id)
         .not("status", "in", "(reembolsado,cancelado)")
         .order("created_at", { ascending: false })
         .limit(1);
       if (payErr) throw new Error(`pagamento: ${payErr.message}`);
       const pay = pagamentos?.[0];
+      if (pay?.refund_started_at) {
+        seguros++; // estorno pelo painel em andamento
+        continue;
+      }
 
       /* ── 3) LEMBRETE do 5º dia, uma vez por conclusão ── */
       if (!prazoEncerrado(avisadoEm, agora)) {

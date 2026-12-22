@@ -2,6 +2,8 @@ import "server-only";
 import type { createAdminClient } from "@/lib/supabase/server";
 import { sendEmailBestEffort, serviceNotificationEmailHtml } from "@/lib/email";
 import { notificar, linkDoPedido } from "@/lib/notificacoes";
+import { prazoDoReembolso } from "@/lib/cancellation";
+import { brl } from "@/lib/pricing";
 
 /**
  * AVISO DE CANCELAMENTO — Fixly 15, pág. 7: "tem que colocar uma notificação
@@ -27,14 +29,20 @@ async function contato(admin: Admin, id: string) {
 async function avisar(
   admin: Admin,
   destinoId: string,
-  o: { titulo: string; texto: string; cta: string; alerta: string; link: string },
+  o: { titulo: string; texto: string; cta: string; alerta?: string; link: string },
 ) {
-  await notificar(admin, destinoId, { tipo: "cancelamento", titulo: o.titulo, corpo: o.texto, link: o.link, urgente: true });
+  await notificar(admin, destinoId, {
+    tipo: o.alerta ? "cancelamento" : "estorno",
+    titulo: o.titulo,
+    corpo: o.texto,
+    link: o.link,
+    urgente: !!o.alerta,
+  });
   const c = await contato(admin, destinoId);
   if (!c.email) return;
   await sendEmailBestEffort({
     to: c.email,
-    subject: `${o.alerta} — Fixly`,
+    subject: `${o.alerta ?? o.titulo} — Fixly`,
     html: serviceNotificationEmailHtml({
       name: c.nome || "você",
       title: o.titulo,
@@ -111,4 +119,37 @@ export async function avisarCancelamentoPeloProfissional(
     },
   }[desfecho];
   await avisar(admin, r.client_id, { ...textos, alerta: "Serviço cancelado", link });
+}
+
+/**
+ * A equipe decidiu um valor retido (estorno pelo painel): as duas partes sabem
+ * (Cancelamento, 9). ⚠️ Não cita denúncia: o denunciado não sabe que ela existe.
+ */
+export async function avisarEstorno(
+  admin: Admin,
+  r: { id: string; client_id: string; provider_id: string | null; estorno: number; liquido: number; method: string | null },
+) {
+  const cat = await categoria(admin, r.id);
+  const temEstorno = r.estorno > 0;
+  await Promise.all([
+    avisar(admin, r.client_id, {
+      titulo: temEstorno ? `Estorno de ${brl(r.estorno)} aprovado` : "Análise do pagamento concluída",
+      texto: temEstorno
+        ? `A equipe Fixly analisou o serviço de ${cat} e aprovou o estorno de ${brl(r.estorno)}. Prazo: ${prazoDoReembolso(r.method)}.`
+        : `A equipe Fixly analisou o serviço de ${cat} e liberou o valor retido para o profissional.`,
+      cta: "Ver o serviço",
+      link: linkDoPedido("cliente", r.id),
+    }),
+    r.provider_id
+      ? avisar(admin, r.provider_id, {
+          titulo: "Análise do pagamento concluída",
+          texto:
+            r.liquido > 0
+              ? `A equipe Fixly analisou o serviço de ${cat}. ${temEstorno ? `${brl(r.estorno)} voltam para o cliente e ` : ""}${brl(r.liquido)} ficam para você.`
+              : `A equipe Fixly analisou o serviço de ${cat} e devolveu o valor ao cliente.`,
+          cta: "Ver meus trabalhos",
+          link: "/app/prestador/trabalho",
+        })
+      : null,
+  ]);
 }
